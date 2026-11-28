@@ -16,6 +16,7 @@ export const G = {
   pointerLocked: false,
   settings: {
     renderDist: isTouchDevice ? 5 : 7,
+    letWatch: true,       // admins may watch your singleplayer worlds (watch.js)
     fov: 70,
     sensitivity: 1,
     touchSens: 1,

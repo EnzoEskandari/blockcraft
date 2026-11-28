@@ -265,6 +265,12 @@ const server = http.createServer(async (req, res) => {
       json(res, 200, { permanent: store.permanent, storage: store.kind, build: BUILD, worlds: list, others });
       return;
     }
+    // (admins) the singleplayer worlds being played right now by people who let admins watch
+    if (p === '/api/solo' && req.method === 'GET') {
+      if (!isAdmin(await accountFrom(bearer(req)))) { json(res, 403, { error: 'Only admins can do that.' }); return; }
+      json(res, 200, { worlds: [...solos.entries()].filter(([, q]) => q.readyState === 1).map(([id, q]) => ({ id, ...q.solo, players: 1, mine: false })) });
+      return;
+    }
     if (p === '/api/worlds' && req.method === 'POST') {
       const who = await accountFrom(bearer(req));
       if (!who) { json(res, 401, { error: 'Sign in first.' }); return; }
@@ -495,6 +501,36 @@ async function enterWorld(ws, m) {
   send(ws, { t: 'hostworld', meta, dim, v: rm.v || 0, save, useLocal, me, build: BUILD, spec: ws.spec || undefined });
 }
 
+// ---------------------------------------------------------------- singleplayer worlds being watched
+// A page playing a singleplayer world says so ('solo'), unless its player turned that off. Its socket then waits;
+// when an admin opens that world ('watch') it becomes the host of a room of its own, with the admins as its guests,
+// always as spectators. Neither socket has ws.account or ws.world: nothing sent here is ever saved or commanded.
+const solos = new Map();   // 'solo:ACCOUNT' -> socket
+async function soloHere(ws, m) {
+  const acc = await accountFrom(m.token);
+  if (!acc || !((m.caps | 0) >= MIN_PAGE) || stopping || ws.readyState !== 1) { send(ws, { t: 'solono' }); return; }
+  const id = 'solo:' + acc.id, old = solos.get(id);
+  if (old && old !== ws) { send(old, { t: 'solono' }); old.close(); }
+  ws.soloId = id;
+  ws.solo = { name: cleanName(m.name, 32) || 'World', ownerName: acc.name, mode: m.mode === 'creative' ? 'creative' : 'survival', dim: DIMS.includes(m.dim) ? m.dim : 'overworld', created: Date.now(), updated: Date.now() };
+  solos.set(id, ws);
+}
+async function watchSolo(ws, m) {
+  const acc = await accountFrom(m.token);
+  if (!isAdmin(acc)) { send(ws, { t: 'error', msg: 'Only admins can watch a singleplayer world.' }); return; }
+  if (!((m.caps | 0) >= MIN_PAGE)) { send(ws, { t: 'error', msg: 'Blockcraft has been updated. Reload this page to get the new version.' }); return; }
+  const id = String(m.id || ''), host = solos.get(id);
+  if (!host || host.readyState !== 1) { send(ws, { t: 'error', msg: 'That player is not playing a singleplayer world any more.' }); return; }
+  if (ws.readyState !== 1) return;
+  let r = rooms.get(id);
+  if (!r || r.host !== host) { r = { host, peers: new Map(), next: 1, solo: true }; rooms.set(id, r); host.room = id; host.pid = 0; }
+  const pid = r.next++;
+  r.peers.set(pid, ws);
+  ws.room = id; ws.pid = pid; ws.watching = true;
+  send(ws, { t: 'joined', id: pid, code: null, dim: host.solo.dim, me: null, build: BUILD, spec: true });
+  send(host, { t: 'peer', id: pid, name: acc.name, account: acc.id, spec: true });
+}
+
 // ---------------------------------------------------------------- admin
 const socketsOf = (accountId) => [...wss.clients].filter((q) => q.account === accountId && q.readyState === 1);
 const placeOf = (q) => { const [id, dim] = String(q.room || '').split('~'); const w = worlds.get(id); return w ? `${w.name}${dim ? ` (${dim === 'nether' ? 'Nether' : 'End'})` : ''}` : 'joining'; };
@@ -555,7 +591,7 @@ async function adminAction(admin, action, name, reason) {
 
 // Everyone in every online world saves, loads the newest version of the game and comes straight back in
 function reloadEveryone() {
-  const qs = [...wss.clients].filter((q) => q.room && q.readyState === 1);
+  const qs = [...wss.clients].filter((q) => q.room && !q.solo && !q.watching && q.readyState === 1);
   const old = qs.filter((q) => !(q.caps >= 2)).map((q) => q.name);
   for (const q of qs) {
     if (q.caps >= 2) send(q, { t: 'admin', a: 'reload' });
@@ -719,6 +755,8 @@ wss.on('connection', (ws) => {
       ws.joining = false;
       return;
     }
+    if (m.t === 'solo' && !ws.room && !ws.joining && !ws.world && !ws.solo) { ws.joining = true; try { await soloHere(ws, m); } catch { send(ws, { t: 'solono' }); } ws.joining = false; return; }
+    if (m.t === 'watch' && !ws.room && !ws.joining && !ws.solo) { ws.joining = true; try { await watchSolo(ws, m); } catch { send(ws, { t: 'error', msg: 'Could not open that world just now.', retry: true }); } ws.joining = false; return; }
     if (m.t === 'me' && ws.world && ws.account && m.data && typeof m.data === 'object') { putRecord(ws.world, ws.account, m.data); return; }
     // where each player is, every few seconds: kept for admins (/where, /tp), and remembered when they leave
     if (m.t === 'at' && ws.account && ws.room && Number.isFinite(m.x + m.y + m.z)) {
@@ -746,6 +784,7 @@ wss.on('connection', (ws) => {
   });
 
   ws.on('close', async () => {
+    if (ws.soloId && solos.get(ws.soloId) === ws) solos.delete(ws.soloId);
     if (ws.world && ws.account) flushRecord(ws.world, ws.account);
     // (where they were when they left stays with their account)
     if (ws.at && ws.account && accounts.get(ws.account)) store.putAccount(accounts.get(ws.account)).catch(() => {});
@@ -789,7 +828,7 @@ async function shutdown() {
   const asked = Date.now();
   for (const ws of wss.clients) send(ws, { t: 'restart' });
   await sleep(600);
-  for (let i = 0; i < 30 && [...rooms.keys()].some((k) => !(saves.get(k) && saves.get(k).at > asked)); i++) await sleep(100);
+  for (let i = 0; i < 30 && [...rooms.keys()].some((k) => !rooms.get(k).solo && !(saves.get(k) && saves.get(k).at > asked)); i++) await sleep(100);
   for (const id of [...saves.keys()]) await writeSave(id);
   for (const k of [...records.keys()]) { const [w, a] = k.split('|'); await flushRecord(w, a); }
   for (const ws of wss.clients) ws.close(1012, 'restarting');

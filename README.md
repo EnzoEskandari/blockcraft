@@ -67,6 +67,10 @@ How it works:
 - **Inventory doll** (`js/doll.js`): the player model drawn into a render target by the game's renderer, read back into a canvas in the panel, only while the inventory is open.
 - **Depth on flat tiles** (`DEPTH` / `addDepth` in `js/textures.js`): after a tile is painted, some are made lighter or darker in places from a random stream of their own, never recoloured. Only obsidian keeps the `GLOSS` glints. The dragon egg is a model (`boxes`) with a `pick` box, and the block outline uses `pickBox`.
 
+## Watching singleplayer worlds (admins)
+
+`js/watch.js`: while someone signed in plays a singleplayer world (and `settings.letWatch` is on, after a one-time notice), their page keeps a socket open to the server (`solo`: the world's name, mode and dimension only). `GET /api/solo` lists them for admins, who see them in the Online Worlds screen. `watch` from an admin makes a room `solo:ACCOUNT` (`soloHere`, `watchSolo` in server.js) with the player's socket as host and the admin as a spectator; only then does the player's page make a host `Net` (`net.solo`) and send the world. `Net.onHostMsg` takes only `hello` and `p` from a watcher, nothing is simulated or generated round them, pausing still pauses, and neither socket has `ws.account` or `ws.world`, so the server saves and commands nothing. The player is shown who is watching. When the player leaves or changes dimension the watcher waits and follows (`Game.watchEnded`). `MIN_PAGE` is unchanged (15, `CAPS` in net.js).
+
 ## 1.12.4: Realistic graphics
 
 `G.settings.lighting === 'real'` (offered in Options only when `!isTouchDevice`) sets `R.gfx.real`: lighting as 'max', shadows at least 'high', the `REAL` define in the chunk shader, pixel ratio capped at 1.5, and the finishing pass in `js/post.js`.

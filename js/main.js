@@ -24,6 +24,7 @@ import { Net, serverURL } from './net.js';
 import './dimmobs.js';
 import { itemShape } from './itemmodels.js';
 import { tickWarheads, clearWarheads, carveWaiting } from './warheads.js';
+import { tickWatch, stopWatch } from './watch.js';
 import { savePoint, latestPoint, listPoints, forgetWorld } from './rewind.js';
 import { startPanorama, stopPanorama, panoramaFrame } from './panorama.js';
 import { tickWeather, resetWeather, weatherState, weatherKind, setWeather } from './weather.js';
@@ -169,7 +170,8 @@ function meshChunk(c) {
 
 function guestChunks() {
   const out = [];
-  if (G.net && G.net.role === 'host') for (const a of G.net.players.values()) if (a.ready) out.push([Math.floor(a.pos.x) >> 4, Math.floor(a.pos.z) >> 4]);
+  // (not round an admin watching a singleplayer world: nothing there is made or brought to life for them)
+  if (G.net && G.net.role === 'host' && !G.net.solo) for (const a of G.net.players.values()) if (a.ready) out.push([Math.floor(a.pos.x) >> 4, Math.floor(a.pos.z) >> 4]);
   return out;
 }
 
@@ -787,6 +789,7 @@ export const Game = {
   setMode(mode) {
     const p = G.player, meta = G.worldMeta;
     if (!p || !meta) return;
+    if (meta.watching) { G.ui.toast('You can only watch this world.'); return; }
     mode = mode === 'creative' || mode === 'spectator' ? mode : 'survival';
     S.modeFor = { world: meta.online || meta.id, mode };
     const was = !!p.spectator;
@@ -1056,6 +1059,7 @@ export const Game = {
   },
 
   quitToTitle() {
+    stopWatch();
     G.settings.view = 'first';   // (the next world starts from your own eyes)
     saveWorld();
     if (G.net) G.net.close();
@@ -1077,7 +1081,7 @@ export const Game = {
   // ------------------------------------------------------------ dimensions
   // Through a portal ('portal'), into the End ('end'), or back to your bed or the world spawn ('spawn')
   travel(to, how) {
-    if (S.travelling || !G.player || !G.worldMeta) return;
+    if (S.travelling || !G.player || !G.worldMeta || G.worldMeta.watching) return;
     S.travelling = true;
     const p = G.player, meta = G.worldMeta;
     let arrival, pos;
@@ -1300,6 +1304,37 @@ export const Game = {
     startWorld({ online: id, id: null, dim: room, name: m.name, seed: m.seed, mode: m.mode, created: m.created, me: acc.id, meName: acc.name }, data, { me: res.me });
   },
 
+  // (admins) Singleplayer worlds being played right now, and into one as a spectator (watch.js)
+  async listSolo() {
+    const r = await fetch('/api/solo', { headers: authHeader(G.account), cache: 'no-store' });
+    const b = await r.json().catch(() => ({}));
+    return r.ok && Array.isArray(b.worlds) ? b.worlds : [];
+  },
+  async watchWorld(id, onStatus) {
+    const res = await Net.connect(id, G.account, {}, onStatus, null, null, true, true);
+    G.net = res.net;
+    startRemoteWorld(res.snap, null, DIMS.includes(res.dim) ? res.dim : 'overworld', null, id);
+  },
+  // The player left, or went through a portal: if they are soon back, so is the one watching
+  watchEnded(id, name) {
+    teardown();
+    G.state = 'title';
+    exitLock();
+    const run = (S.rejoinRun || 0) + 1;
+    S.rejoinRun = run;
+    const stop = (text) => { S.rejoinRun = run + 1; G.ui.showTitle(); G.ui.openScreen('mp'); G.ui.mpStatus(text); };
+    G.ui.showBusy(`${name || 'The player'} left that world`, 'Seeing if they come back…', () => stop(''));
+    let tries = 0;
+    const again = async () => {
+      if (S.rejoinRun !== run) return;
+      try { await Game.watchWorld(id, (t) => G.ui.showBusy(t)); } catch {
+        if (S.rejoinRun !== run) return;
+        if (++tries < 5) setTimeout(again, 3000); else stop(`${name || 'The player'} is not playing that world any more.`);
+      }
+    };
+    setTimeout(again, 4000);
+  },
+
   // Back into the same online world after the connection dropped or the player running it left
   rejoin(id, wait, msg, sub = '') {
     if (G.worldMeta && G.worldMeta.online && !G.worldMeta.remote) saveWorld();   // keeps a copy in this browser
@@ -1346,7 +1381,7 @@ export const Game = {
       k: 'world', host: G.net.spec ? '' : G.net.name, name: G.worldMeta.name, seed: w.seed, mode: G.worldMeta.mode,
       time: G.time, day: G.day || 0, nns: G.nightsNoSleep || 0, weather: weatherState(),
       spawn: w.worldSpawn || p.spawn, edits: packEdits(w), guest: playerRecord(w.guests, account, name),
-      legacy: w.legacy ? [...w.legacy] : null, gens: packGens(w), signs: Object.fromEntries(w.signs), cmds: allCmds(), frozen: G.frozen ? 1 : 0, keepInv: G.keepInv ? 1 : 0, craters: w.flags.craters || [],
+      legacy: w.legacy ? [...w.legacy] : null, gens: packGens(w), signs: Object.fromEntries(w.signs), cmds: allCmds(), frozen: G.frozen ? 1 : 0, at: G.net.solo ? { ...p.pos } : undefined, keepInv: G.keepInv ? 1 : 0, craters: w.flags.craters || [],
     };
   },
 
@@ -1410,7 +1445,7 @@ export const Game = {
     const m = G.worldMeta;
     if (!m || !G.world) return 'Go into a world first.';
     if (m.remote) return `Only ${G.net && G.net.hostName ? G.net.hostName : 'whoever is running this world'} can rewind it: the rewind points are kept on their device.`;
-    if (G.net && G.net.players.size > 1 && !(G.account && G.account.admin)) return 'While other players are here, only an admin can rewind this world.';
+    if (G.net && !G.net.solo && G.net.players.size > 1 && !(G.account && G.account.admin)) return 'While other players are here, only an admin can rewind this world.';
     return '';
   },
   // Keeps the world as it is now; true once it is kept. (Unless forced, not again within a minute.)
@@ -1767,10 +1802,10 @@ function applyPlayerData(p, d) {
 }
 
 // A guest's copy of the world the host is running
-function startRemoteWorld(snap, onlineId, dim = 'overworld', me = null) {
+function startRemoteWorld(snap, onlineId, dim = 'overworld', me = null, watching = null) {
   initAudio();
   teardown();
-  G.worldMeta = { id: null, remote: true, online: onlineId, dim, name: snap.name, seed: snap.seed, mode: snap.mode === 'creative' ? 'creative' : 'survival' };
+  G.worldMeta = { id: null, remote: true, online: onlineId, watching, dim, name: snap.name, seed: snap.seed, mode: snap.mode === 'creative' ? 'creative' : 'survival' };
   G.dim = dim;
   const w = new World(snap.seed, dim);
   if (Array.isArray(snap.legacy) && snap.legacy.length) w.legacy = new Set(snap.legacy);   // the host's old-cave chunks
@@ -1792,7 +1827,7 @@ function startRemoteWorld(snap, onlineId, dim = 'overworld', me = null) {
   p.mode = G.worldMeta.mode;
   if (S.modeFor && S.modeFor.world === (G.worldMeta.online || G.worldMeta.id)) { p.mode = S.modeFor.mode === 'survival' ? 'survival' : 'creative'; p.spectator = S.modeFor.mode === 'spectator'; if (p.spectator) p.flying = true; } else S.modeFor = null;
   // spectating: unseen, unharmed, flying, and touching nothing (their items stay as they were)
-  if (G.net && G.net.spec && G.worldMeta.online) { p.mode = 'creative'; p.spectator = true; p.flying = true; }
+  if (watching || (G.net && G.net.spec && G.worldMeta.online)) { p.mode = 'creative'; p.spectator = true; p.flying = true; }
   G.player = p;
   if (!G.entities) G.entities = new Entities();
   G.clock = 0;
@@ -1802,7 +1837,8 @@ function startRemoteWorld(snap, onlineId, dim = 'overworld', me = null) {
   G.nightsNoSleep = snap.nns || 0;
   w.worldSpawn = snap.spawn || null;
   const pd = me || snap.guest;
-  if (pd) applyPlayerData(p, pd);
+  if (watching && snap.at) { p.pos = { x: snap.at.x, y: snap.at.y + 3, z: snap.at.z + 4 }; p.spawn = { ...p.pos }; p.yaw = 0; p.pitch = -0.3; }
+  else if (pd) applyPlayerData(p, pd);
   else {
     const sp = snap.spawn || { x: 0, y: 80, z: 0 };
     p.pos = { x: sp.x + (Math.random() - 0.5) * 3, y: sp.y, z: sp.z + (Math.random() - 0.5) * 3 };
@@ -2041,7 +2077,8 @@ function frame(dt) {
   G.clock += dt;
   pollInput(dt);
   // the world keeps going for everyone else while one player has the menu open
-  const paused = (G.screen === 'pause' || G.screen === 'options') && !G.net;
+  tickWatch(dt);
+  const paused = (G.screen === 'pause' || G.screen === 'options') && (!G.net || (G.net.solo && G.net.role === 'host'));
   const host = !isGuest();
   // /tick freeze: the world stands still (the time, creatures, items, missiles, water, fire, smoke) while the
   // players go on moving and building; /tick step lets it run a few seconds

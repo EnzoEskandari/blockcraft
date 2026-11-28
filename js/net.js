@@ -238,6 +238,8 @@ export class Avatar {
   }
 }
 
+// What this page knows how to do (the server's MIN_PAGE)
+export const CAPS = 15;
 // ---------------------------------------------------------------- session
 export class Net {
   constructor(role, name) {
@@ -273,13 +275,14 @@ export class Net {
   // otherwise they join whoever does (resolves { net, snap }).
   // `mine` is this browser's copy of the player's own record, used only if the server lost theirs.
   // A failure worth trying again (server restarting or unreachable) rejects with err.retry set.
-  static connect(worldId, account, haves, onStatus = () => {}, dim = null, mine = null, spec = false) {
+  static connect(worldId, account, haves, onStatus = () => {}, dim = null, mine = null, spec = false, watch = false) {
     const url = serverURL();
     if (!url) return Promise.reject(new Error('Multiplayer only works on the Blockcraft website.'));
     if (!account) return Promise.reject(new Error('Sign in to play online.'));
     const name = account.name;
     const net = new Net('pending', name);
-    net.code = worldId;
+    net.code = watch ? null : worldId;
+    if (watch) net.solo = worldId;   // (an admin watching somebody's singleplayer world: watch.js)
     return new Promise((resolve, reject) => {
       let settled = false;
       const fail = (msg, retry = false) => { if (!settled) { settled = true; reject(Object.assign(new Error(msg), { retry })); } net.shutdown(); };
@@ -289,7 +292,8 @@ export class Net {
       let timer = setTimeout(() => fail('The multiplayer server did not answer. Check your connection and try again.', true), 25000);
       ws.onopen = () => {
         onStatus('Joining…');
-        ws.send(JSON.stringify({ t: 'world', id: worldId, dim, token: account.token, haves, mine, spec: spec || undefined, caps: 15 }));   // (caps: 15 leaves craters in unloaded land for later, 14 reads blocks saved as runs, 13 knows Keep Inventory, 12 keeps its own rewind points, 11 knows warheads, /tick and rewinding, 10 knows missile silos, 9 knows missile turrets, 8 knows planes and turrets, 7 knows pandas and polar bears, 6 knows sports cars and supercars, 5 knows cars, 4 keeps what is in bundles, 1 hides spectators, 2 reloads when an admin says so, 3 has weather and sets it and the time when told)
+        if (watch) { ws.send(JSON.stringify({ t: 'watch', id: worldId, token: account.token, caps: CAPS })); return; }
+        ws.send(JSON.stringify({ t: 'world', id: worldId, dim, token: account.token, haves, mine, spec: spec || undefined, caps: CAPS }));   // (caps: 15 leaves craters in unloaded land for later, 14 reads blocks saved as runs, 13 knows Keep Inventory, 12 keeps its own rewind points, 11 knows warheads, /tick and rewinding, 10 knows missile silos, 9 knows missile turrets, 8 knows planes and turrets, 7 knows pandas and polar bears, 6 knows sports cars and supercars, 5 knows cars, 4 keeps what is in bundles, 1 hides spectators, 2 reloads when an admin says so, 3 has weather and sets it and the time when told)
       };
       ws.onerror = () => {};
       ws.onclose = () => {
@@ -375,6 +379,7 @@ export class Net {
     if (this.closed) return;
     this.shutdown();
     if (G.net === this) G.net = null;
+    if (this.solo) { G.game.watchEnded(this.solo, this.hostName); return; }
     const wait = this.role === 'host' ? 700 : 2500 + Math.min(this.id, 8) * 400;
     G.game.rejoin(this.code, wait, this.restarting ? 'Blockcraft is updating' : 'Lost connection', 'Your world is saved. Reconnecting…');
   }
@@ -406,6 +411,7 @@ export class Net {
       this.saveGuest();
       this.shutdown();
       if (G.net === this) G.net = null;
+      if (this.solo) { G.game.watchEnded(this.solo, this.hostName); return; }
       G.game.rejoin(this.code, m.wait || 0, this.hostName ? `${this.hostName} left. Taking over the world…` : 'Reconnecting to the world…');
     }
   }
@@ -451,7 +457,7 @@ export class Net {
   }
 
   addPlayer(id, name, slot, skin) {
-    if (this.role === 'host' && G.world && name) rememberPlayer(name);   // (for turrets' lists)
+    if (this.role === 'host' && !this.solo && G.world && name) rememberPlayer(name);   // (for turrets' lists)
     let a = this.players.get(id);
     skin = validSkin(skin);
     if (a && a.name === name && (a.skin || '') === skin) return a;
@@ -514,7 +520,7 @@ export class Net {
     text = String(text).trim().slice(0, 120);
     if (!text) return;
     // commands (/list, and for admins /kill, /ban...) go to the server, not to everyone
-    if (text[0] === '/') { this.raw({ t: 'cmd', text }); return; }
+    if (text[0] === '/') { if (!this.solo) this.raw({ t: 'cmd', text }); else if (this.role === 'host') G.game.command(text); return; }
     if (this.spec) { G.ui.toast('You are spectating: nobody can hear you.', 4); return; }
     this.chat(this.name, text);
     if (this.role === 'host') this.send({ k: 'chat', n: this.name, t: text });
@@ -651,6 +657,7 @@ export class Net {
   }
 
   onHostMsg(from, d) {
+    if (this.solo && d.k !== 'hello' && d.k !== 'p') return;   // (an admin watching a singleplayer world touches nothing: see watch.js)
     const a = this.players.get(from);
     const w = G.world;
     switch (d.k) {

@@ -738,6 +738,12 @@ export class UI {
     for (const w of G.game.localOnlineWorlds()) if (!known.has(w.id)) this.online.push({ ...w, local: true });
     // (for an admin) every other world on the server, after their own
     for (const w of res.others || []) if (!this.online.some((x) => x.id === w.id)) this.online.push(w);
+    // (and the singleplayer worlds people are playing right now, to watch)
+    if (G.account && G.account.admin) {
+      const solo = await G.game.listSolo().catch(() => []);
+      if (G.screen !== 'mp') return;
+      for (const w of solo) this.online.push({ ...w, solo: true });
+    }
     list.innerHTML = '';
     if (!this.online.some((w) => w.id === this.selectedOnline)) this.selectedOnline = this.online.length ? this.online[0].id : null;
     if (!this.online.length) list.appendChild(h('p', 'empty', 'No online worlds yet. Create one, or type a friend’s join code below to add theirs here.'));
@@ -747,7 +753,8 @@ export class UI {
       row.appendChild(h('strong', null, w.name));
       const d = new Date(w.updated || w.created);
       const who = w.local ? 'only saved in this browser, open it to put it back online' : w.players ? `${w.players} playing now` : `last played ${d.toLocaleDateString()}`;
-      row.appendChild(h('span', null, `${w.other ? `Admin · made by ${w.ownerName || 'someone'} · ` : ''}${w.mode === 'creative' ? 'Creative' : 'Survival'} · ${who} · join code ${w.id}`));
+      if (w.solo) row.appendChild(h('span', null, `Singleplayer · ${w.ownerName} is playing now${w.dim && w.dim !== 'overworld' ? (w.dim === 'nether' ? ' (Nether)' : ' (End)') : ''} · ${w.mode === 'creative' ? 'Creative' : 'Survival'} · watch as a spectator`));
+      else row.appendChild(h('span', null, `${w.other ? `Admin · made by ${w.ownerName || 'someone'} · ` : ''}${w.mode === 'creative' ? 'Creative' : 'Survival'} · ${who} · join code ${w.id}`));
       if (w.id === this.selectedOnline) row.classList.add('sel');
       row.addEventListener('click', () => {
         if (this.selectedOnline === w.id) { this.playOnline(); return; }
@@ -773,6 +780,8 @@ export class UI {
     for (const id of ['b-join', 'b-copy-link', 'b-delete-online']) $(id).disabled = off;
     $('b-join-code').disabled = !!this.busy;
     const w = (this.online || []).find((x) => x.id === this.selectedOnline);
+    if (w && w.solo) $('b-copy-link').disabled = $('b-delete-online').disabled = true;
+    $('b-join').textContent = w && w.solo ? 'Spectate Selected World' : 'Play Selected World';
     $('b-delete-online').textContent = !w || w.local ? 'Delete' : w.mine ? 'Delete or Remove…' : 'Remove From List';
     $('b-new-online').disabled = !!this.busy;
   }
@@ -825,6 +834,7 @@ export class UI {
     // an admin going into a world someone else made says how first: to play, or to watch unseen
     const w = (this.online || []).find((x) => x.id === id);
     // (and into their own, when someone is in it already)
+    if (w && w.solo) how = 'spectate';
     if (!how && G.account && G.account.admin && (!(w && w.mine && !w.other) || w.players > 0)) {
       how = await this.askHowToJoin(w ? w.name : id);
       if (!how) return false;
@@ -834,9 +844,10 @@ export class UI {
     this.syncOnlineButtons();
     this.mpStatus('Connecting…');
     let ok = true;
-    try { await G.game.joinWorld(id, (t) => this.mpStatus(t)); }
+    try { if (w && w.solo) await G.game.watchWorld(id, (t) => this.mpStatus(t)); else await G.game.joinWorld(id, (t) => this.mpStatus(t)); }
     catch (err) { ok = false; this.mpStatus(err && err.message ? err.message : 'Could not join that world.'); }
-    if (ok && G.net && G.net.spec) this.toast('Spectating: nobody can see you', 5);
+    if (ok && w && w.solo) this.toast(`Watching ${w.ownerName}. They are told you are watching.`, 6);
+    else if (ok && G.net && G.net.spec) this.toast('Spectating: nobody can see you', 5);
     this.busy = false;
     this.syncOnlineButtons();
     return ok;
@@ -1019,7 +1030,8 @@ export class UI {
     $('b-pause-keepinv').textContent = 'Keep Inventory: ' + (G.keepInv ? 'On' : 'Off') + (meta && meta.remote ? ' (set by the host)' : '');
     $('b-pause-keepinv').disabled = !!(meta && meta.remote);
     // admins can change mode in any world
-    const admin = !!(G.account && G.account.admin);
+    const admin = !!(G.account && G.account.admin) && !(meta && meta.watching);
+    if (meta && meta.watching) $('b-quit').textContent = 'Stop Watching';
     $('b-pause-mode').hidden = !admin;
     $('b-pause-spec').hidden = !admin;
     if (admin && G.player) $('b-pause-mode').textContent = G.player.creative ? 'Switch to Survival Mode' : 'Switch to Creative Mode';
@@ -1169,6 +1181,7 @@ export class UI {
       { key: 'volume', label: 'Sound', min: 0, max: 1, step: 0.05, fmt: (v) => (v === 0 ? 'Off' : Math.round(v * 100) + '%') },
       { key: 'dayLength', label: 'Day Length', cycle: [1200, 600], names: { 1200: '20 min', 600: '10 min' } },
       { key: 'showCoords', label: 'Show Coordinates', toggle: true },
+      { key: 'letWatch', label: 'Let Admins Watch', toggle: true },
     ];
     const grid = $('options-grid');
     this.optionSync = [];
