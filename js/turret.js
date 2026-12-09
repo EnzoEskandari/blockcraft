@@ -258,7 +258,7 @@ export function openTurret(t) {
   let grid = null;
   const row = (c, strong) => {
     const lab = document.createElement('label');
-    lab.style.cssText = 'display:flex;gap:8px;align-items:center;cursor:pointer;min-height:30px' + (strong ? ';font-size:22px;color:#ffe14a' : '');
+    lab.style.cssText = 'display:flex;gap:10px;align-items:center;cursor:pointer;min-height:' + (G.touchMode ? 44 : 30) + 'px' + (strong ? ';font-size:22px;color:#ffe14a' : '');
     const box = document.createElement('input');
     box.type = 'checkbox';
     box.checked = !t.gear.off.includes(c.key);
@@ -267,7 +267,7 @@ export function openTurret(t) {
       if (!box.checked) off.push(c.key);
       setOff(t, off);
     });
-    box.style.cssText = 'width:20px;height:20px';
+    box.style.cssText = G.touchMode ? 'width:30px;height:30px' : 'width:20px;height:20px';   // (big enough for a finger)
     lab.append(box, document.createTextNode(c.label));
     (strong ? list : grid).appendChild(lab);
   };

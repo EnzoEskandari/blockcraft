@@ -104,6 +104,41 @@ MODELS.fighter_jet = (v) => {
   ];
 };
 
+// The helicopter (1.12.7): a rounded cabin with a glass nose, an engine on its roof under a four-bladed rotor,
+// a long tail with a fin and a small rotor of its own, and skids. The rotors spin up when someone is in it.
+const HELI_PAINT = [[54, 70, 52], [214, 214, 210], [200, 46, 40], [40, 40, 44], [44, 92, 190], [236, 190, 40]];
+MODELS.helicopter = (v) => {
+  const c = HELI_PAINT[gearOf(v).coat % HELI_PAINT.length], l = shade(c, 1.12), d = shade(c, 0.72), BLADE = [44, 44, 48];
+  const stripe = { all: (g, x, y, w, h) => rect(g, x, y + Math.floor(h * 0.55), w, 2, d) };
+  return [
+    { name: 'cabin', size: [16, 14, 24], pos: [0, 13, 2], color: c, paint: stripe },
+    { name: 'roof', size: [14, 2, 20], pos: [0, 21, 1], color: l },
+    { name: 'belly', size: [14, 3, 22], pos: [0, 4.6, 2], color: d },
+    { name: 'nose', size: [14, 11, 7], pos: [0, 12.5, 17.5], color: GLASS, paint: { all: (g, x, y, w, h) => rect(g, x, y, w, 1, [160, 200, 230]) } },
+    { name: 'chin', size: [12, 4, 5], pos: [0, 6, 18], color: c },
+    { name: 'door', size: [16.4, 8, 9], pos: [0, 15, 4], color: GLASS },
+    { name: 'engine', size: [10, 5, 14], pos: [0, 24, -3], color: d, paint: { all: (g, x, y, w, h) => rect(g, x + 1, y + 1, w - 2, 1, [30, 30, 32]) } },
+    { name: 'exhaust', size: [6, 3, 3], pos: [0, 24, -11], color: [36, 36, 38] },
+    { name: 'mast', size: [2, 4, 2], pos: [0, 28, 0], color: DARK },
+    { name: 'rotor', size: [4, 2, 4], pos: [0, 30.5, 0], color: DARK },
+    { name: 'blade0', parent: 'rotor', size: [92, 0.8, 4], pos: [0, 0.8, 0], color: BLADE },
+    { name: 'blade1', parent: 'rotor', size: [4, 0.8, 92], pos: [0, 0.8, 0], color: BLADE },
+    { name: 'boom', size: [5, 5, 40], pos: [0, 16, -29], color: c, paint: stripe },
+    { name: 'boom2', size: [3.5, 3.5, 10], pos: [0, 17, -50], color: c },
+    { name: 'fin', size: [1.6, 13, 8], pos: [0, 24, -52], color: l },
+    { name: 'stab', size: [16, 1.2, 5], pos: [0, 17, -46], color: l },
+    { name: 'trotor', size: [2, 2, 2], pos: [2.2, 26, -53], color: DARK },
+    { name: 'tblade0', parent: 'trotor', size: [0.6, 16, 2.2], pos: [0.6, 0, 0], color: BLADE },
+    { name: 'tblade1', parent: 'trotor', size: [0.6, 2.2, 16], pos: [0.6, 0, 0], color: BLADE },
+    ...[-1, 1].flatMap((k) => [
+      { name: 'skid' + k, size: [2, 2, 34], pos: [k * 10, 1, 3], color: DARK },
+      { name: 'skidtip' + k, size: [2, 2, 3], pos: [k * 10, 2.4, 20.5], color: DARK },
+      { name: 'strutF' + k, size: [1.6, 5, 1.6], pos: [k * 9, 4, 11], color: DARK },
+      { name: 'strutB' + k, size: [1.6, 5, 1.6], pos: [k * 9, 4, -6], color: DARK },
+    ]),
+  ];
+};
+
 // ---------------------------------------------------------------- what they are
 // max: top speed; stall: below this it can't stay up; lift: speed it leaves the ground at; turn: how fast it
 // turns (radians a second); gun: its guns' damage (with iron bullets), wait between shots and bullet speed.
@@ -116,6 +151,8 @@ MODELS.fighter_jet = (v) => {
 const FLIGHT = {
   plane: { max: 34, stall: 11, lift: 14, accel: 7, turn: 1.15, lock: 1.4, climb: 9, slow: 0.35, bank: [1.1, 4], gun: { dmg: 4, cd: 0.1, speed: 150 } },
   fighter_jet: { max: 150, stall: 16, lift: 24, accel: 34, turn: 2.5, lock: 0.9, jet: true, climb: 3, slow: 0.7, bank: [1.45, 8], pitch: 1.5, gun: { dmg: 6, cd: 0.07, speed: 260 } },
+  // the helicopter hovers: max is its top speed sideways and ahead, rise how fast it climbs and comes down
+  helicopter: { heli: true, max: 30, accel: 16, rise: 10, turn: 2.2, lock: 1.2, gun: { dmg: 5, cd: 0.08, speed: 180 } },
 };
 export const PLANE_SLOTS = 9;
 // What can be loaded into a plane: bullets (any kind), missiles and flares
@@ -142,6 +179,8 @@ const flyer = (key, name, o) => ({ name, hp: 60, w: 3, h: 1.6, speed: 0, sound: 
 // (`scale`: drawn larger than the usual sixteenth of a block to a pixel, so a jet is as big next to you as a real one)
 MOB_TYPES.plane = flyer('plane', 'Plane', { scale: 1.3, h: 2, seat: 1 });
 MOB_TYPES.fighter_jet = flyer('fighter_jet', 'Fighter Jet', { hp: 80, w: 3.4, h: 2.2, seat: 1.05, scale: 1.6 });
+MOB_TYPES.helicopter = flyer('helicopter', 'Helicopter', { hp: 70, w: 3, h: 2.6, seat: 0.75, scale: 1.3, heli: true, fly: heliFly, animate: whirl,
+  gear: (saved) => { const g = planeGear(saved); if (!(saved && Number.isFinite(saved.coat))) g.coat = 0; return g; } });   // (olive drab, unless painted)
 
 // Nobody in it: it rolls to a stop, or falls out of the sky
 function parked(m, dt) {
@@ -156,8 +195,21 @@ function parked(m, dt) {
   if (res.z) m.vel.z = 0;
   m.onGround = res.ground;
   m.spd = 0; m.thr = 0;
-  if (m.onGround) { m.fp = 0; m.roll = 0; }
+  if (m.onGround) { m.fp = 0; m.roll = 0; m.tilt = 0; }
+  if (!m.ridden && m.riderId == null) m.rot = Math.max(0, (m.rot || 0) - dt * 0.35);   // (an empty helicopter's rotor slows to a stop)
   m.animate(dt, 0, 99);
+}
+// A helicopter leans into where it is going and its rotors turn (a guest's copy spins them while someone is in it)
+function whirl(m, dt) {
+  const inner = m.model.inner;
+  inner.scale.setScalar(m.def.scale / 16);
+  inner.rotation.x = -(m.tilt || 0);
+  inner.rotation.z = -(m.roll || 0);
+  // (someone else's, here: its rotor spins up while anybody is in it)
+  if (G.player.riding !== m) m.rot = clamp((m.rot || 0) + (m.ridden || m.riderId != null ? dt * 0.5 : -dt * 0.35), 0, 1);
+  const P = m.model.parts, k = m.rot || 0;
+  if (P.rotor) P.rotor.rotation.y += dt * k * 26;
+  if (P.trotor) P.trotor.rotation.x += dt * k * 40;
 }
 // It noses up and down and banks into its turns; the propeller turns with the throttle; a jet's nozzles tilt
 // with the stick and its bay doors open while a missile goes
@@ -239,6 +291,52 @@ function fly(p, dt, input) {
   if (m.engT <= 0) { m.engT = S.jet ? 0.12 : 0.16; if (m.thr > 0.02 || m.spd > 1) sfx(S.jet ? 'jet' : 'engine', null, { vol: 0.25 + 0.55 * m.thr }); }
   if (p.pos.y < -30) p.hurt(4, null, null, 'void');
 }
+// Flying a helicopter: it turns after the view, W A S D move it about (Ctrl for faster), Space (or Up) climbs,
+// Shift (or Down) comes down, and with neither it holds its height. The rotor takes two seconds to spin up.
+const heliTouch = { up: false, down: false };
+function heliFly(p, dt, input) {
+  const m = p.riding, S = m.def.flight, w = G.world;
+  if (m.fy == null) { m.fy = p.yaw; m.fp = 0; m.roll = 0; m.tilt = 0; m.spd = 0; m.rot = m.rot || 0; }
+  m.rot = clamp((m.rot || 0) + dt * 0.5, 0, 1);
+  m.thr = m.rot;
+  const flies = m.rot > 0.8, grounded = p.onGround;
+  m.fy = wrap(m.fy + clamp(wrap(p.yaw - m.fy), -S.turn * dt, S.turn * dt));
+  m.fp = clamp(p.pitch, -1.1, 0.7);   // (the guns and missiles go where you look)
+  let fwd = input.moveZ, str = input.moveX;
+  const len = Math.hypot(fwd, str);
+  if (len > 1) { fwd /= len; str /= len; }
+  const top = S.max * (input.sprint || input.sprintLatch ? 1.3 : 1);
+  const sy = Math.sin(m.fy), cy = Math.cos(m.fy);
+  const tx = flies ? (-sy * fwd + cy * str) * top : 0, tz = flies ? (-cy * fwd - sy * str) * top : 0;
+  const a = (flies && !grounded ? S.accel : 30) * dt;
+  p.vel.x += clamp(tx - p.vel.x, -a, a);
+  p.vel.z += clamp(tz - p.vel.z, -a, a);
+  const up = input.jump || heliTouch.up, down = (input.sneak && !grounded) || heliTouch.down;
+  if (flies) {
+    let want = up ? S.rise : down ? -S.rise : 0;
+    if (want > 0 && p.pos.y > 200) { want *= clamp((256 - p.pos.y) / 56, 0, 1); if (p.pos.y > 240) p.hint('Too high: the air is too thin to climb'); }
+    p.vel.y += clamp(want - p.vel.y, -22 * dt, 18 * dt);
+    if (grounded && want <= 0) p.vel.y = -2;   // (landed, it stays down, so Shift gets you out)
+  } else p.vel.y = Math.max(p.vel.y - 32 * dt, -40);
+  if (grounded && !flies) p.hint('Starting the rotor…');
+  // it leans: nose down going ahead, over to the side it is sliding to
+  const ahead = (-sy * p.vel.x - cy * p.vel.z) / S.max, side = (cy * p.vel.x - sy * p.vel.z) / S.max;
+  m.tilt += (-ahead * 0.3 - (m.tilt || 0)) * Math.min(1, dt * 4);
+  m.roll += (side * 0.32 - (m.roll || 0)) * Math.min(1, dt * 4);
+  m.spd = Math.hypot(p.vel.x, p.vel.z);
+  const before = p.vel.y, wasGround = p.onGround;
+  const res = moveBox(w, p, p.vel.x * dt, p.vel.y * dt, p.vel.z * dt, grounded ? 0.6 : 0);
+  if (res.x) p.vel.x = 0;
+  if (res.z) p.vel.z = 0;
+  if (res.y) p.vel.y = 0;
+  p.onGround = res.ground;
+  p.fallDist = 0;
+  // flying into something fast, or dropping on to the ground, is a crash
+  if (((res.x || res.z) && m.spd > 16) || (res.ground && !wasGround && before < -14)) crash(p, m);
+  m.engT = (m.engT || 0) - dt;
+  if (m.engT <= 0) { m.engT = 0.13; if (m.rot > 0.05) sfx('engine', null, { vol: 0.2 + 0.45 * m.rot, pitch: 0.45 + 0.25 * m.rot }); }
+  if (p.pos.y < -30) p.hurt(4, null, null, 'void');
+}
 function crash(p, m) {
   explosionFx(p.pos.x, p.pos.y + 0.8, p.pos.z, 2);
   if (G.net) G.net.explosion(p.pos.x, p.pos.y + 0.8, p.pos.z, 2);
@@ -285,6 +383,7 @@ export function flashAt(x, y, z, size = 4, grow = 5, life = 0.35) {
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), ...add, opacity: 1 }));
   s.position.set(x, y, z);
   s.scale.setScalar(size);
+  s.layers.set(5);   // (a flash over water shows)
   R.scene.add(s);
   BLASTS.push({ s, age: 0, size, grow, life });
 }
@@ -522,7 +621,7 @@ export function planeFrame(p, input, dt) {
   L.beep -= dt;
   if (L.target && L.beep <= 0) { L.beep = L.locked ? 0.12 : 0.3; sfx('click', null, { vol: L.locked ? 0.5 : 0.25 }); }
   // guns: the attack button, held
-  if ((input.mine || input.attackPressed || input.jump || touchHeld.guns) && m.gunCd <= 0) {   // (click or Space)
+  if ((input.mine || input.attackPressed || (input.jump && !S.heli) || touchHeld.guns) && m.gunCd <= 0) {   // (click, or Space in a plane)
     const i = slotOf(inv, isBullet);
     if (i < 0 && !p.creative) { if (input.attackPressed || input.jumpPressed) p.hint('No bullets: press E and load some'); }
     else {
@@ -625,6 +724,19 @@ function makeHud() {
   btn('Flares', 'rgba(200,170,30,0.8)', () => { touchPressed.flare = true; });
   btn('Ammo', 'rgba(60,60,60,0.8)', () => { G.openPlaneInv(); });
   root.appendChild(H.buttons);
+  // (a helicopter's Up and Down, held, on the other side)
+  H.heli = document.createElement('div');
+  H.heli.style.cssText = 'position:absolute;left:calc(16px + env(safe-area-inset-left, 0px));top:26%;display:none;flex-direction:column;gap:14px;pointer-events:auto';
+  for (const [label, k] of [['Up', 'up'], ['Down', 'down']]) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = label; b.className = 'btn';
+    b.style.cssText = 'min-width:110px;height:64px;font-size:24px;opacity:0.9;background:rgba(40,90,140,0.8);color:#fff';
+    const on = (e) => { e.preventDefault(); e.stopPropagation(); heliTouch[k] = true; }, off = (e) => { e.preventDefault(); heliTouch[k] = false; };
+    b.addEventListener('touchstart', on, { passive: false }); b.addEventListener('touchend', off, { passive: false }); b.addEventListener('touchcancel', off, { passive: false });
+    b.addEventListener('mousedown', on); b.addEventListener('mouseup', off);
+    H.heli.appendChild(b);
+  }
+  root.appendChild(H.heli);
   (document.getElementById('hud') || document.body).appendChild(root);
 }
 const v3 = new THREE.Vector3();
@@ -656,13 +768,18 @@ function hud(p, m) {
     } else H.box.style.display = H.tag.style.display = 'none';
   } else H.box.style.display = H.tag.style.display = 'none';
   const inv = m.gear.inv;
-  H.stats.textContent = `SPD ${Math.round(m.spd * 3.6)} km/h\nALT ${Math.round(p.pos.y)}\nTHR ${Math.round(m.thr * 100)}%`;
+  const heli = !!m.def.heli;
+  H.stats.textContent = `SPD ${Math.round(m.spd * 3.6)} km/h\nALT ${Math.round(p.pos.y)}\n${heli ? 'ROTOR' : 'THR'} ${Math.round(m.thr * 100)}%`;
   H.ammo.textContent = p.creative ? 'GUN ∞\nMSL ∞\nFLR ∞' : `GUN ${countOf(inv, isBullet)}\nMSL ${countOf(inv, (s) => s.id === ID.missile)}\nFLR ${countOf(inv, (s) => s.id === ID.flare)}`;
   const warn = incoming(p);
   H.warn.style.display = warn && Math.floor(performance.now() / 250) % 2 ? '' : 'none';
   if (warn) { m.warnT = (m.warnT || 0) - 1 / 60; if (m.warnT <= 0) { m.warnT = 0.4; sfx('click', null, { vol: 0.9 }); } }
   H.buttons.style.display = G.touchMode ? 'flex' : 'none';
   H.keys.style.display = G.touchMode ? 'none' : '';
+  H.heli.style.display = G.touchMode && heli ? 'flex' : 'none';
+  H.keys.textContent = heli ? 'Fly: W A S D  ·  Up: Space  ·  Down: Shift  ·  Guns: click  ·  Missile: right-click or R  ·  Flares: X or F  ·  Ammo: E'
+    : 'Guns: click or Space  ·  Missile: right-click or R  ·  Flares: X or F  ·  Load ammo: E  ·  Throttle: W/S';
+  if (!heli) heliTouch.up = heliTouch.down = false;
 }
 
 // The turret uses the same missiles (see turret.js)

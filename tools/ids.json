@@ -448,6 +448,7 @@
 "459":"medium_range_missile",
 "460":"long_range_missile",
 "461":"targeting_system",
+"462":"helicopter",
 "enchantment:protection":"kept by name",
 "enchantment:fire_protection":"kept by name",
 "enchantment:feather_falling":"kept by name",

@@ -1164,8 +1164,7 @@ export class UI {
       { key: 'renderDist', label: 'Render Distance', min: 2, max: 12, step: 1, fmt: (v) => v + ' chunks' },
       { key: 'fov', label: 'FOV', min: 50, max: 110, step: 1, fmt: (v) => (v === 70 ? 'Normal' : v) },
       { key: 'gamma', label: 'Brightness', min: 0, max: 1, step: 0.05, fmt: (v) => (v === 0 ? 'Moody' : v === 1 ? 'Bright' : Math.round(v * 100) + '%') },
-      // (Realistic is for laptops and desktops: it is not offered on a touch device)
-      { key: 'lighting', label: 'Lighting', cycle: isTouchDevice ? ['simple', 'fancy', 'max'] : ['simple', 'fancy', 'max', 'real'], names: { simple: 'Simple', fancy: 'Fancy', max: 'Max', real: isTouchDevice ? 'Max' : 'Realistic' } },
+      { key: 'lighting', label: 'Lighting', cycle: ['simple', 'fancy', 'max', 'real'], names: { simple: 'Simple', fancy: 'Fancy', max: 'Max', real: 'Realistic' } },
       { key: 'shadowQ', label: 'Shadows', cycle: ['off', 'low', 'medium', 'high', 'max'], names: { off: 'Off', low: 'Low', medium: 'Medium', high: 'High', max: 'Max' } },
       { key: 'textures', label: 'Textures', cycle: ['fast', 'fancy', 'max'], names: { fast: 'Fast', fancy: 'Fancy', max: 'Max' } },
       { key: 'fpsLimit', label: 'Frame Rate', cycle: ['screen', 'unlimited'], names: { screen: 'Matches Screen', unlimited: 'Unlimited' } },
@@ -1204,7 +1203,7 @@ export class UI {
             // shadows need a sun to cast them
             if (G.settings.shadowQ !== 'off' && G.settings.lighting === 'simple') { G.settings.lighting = 'fancy'; this.toast('Lighting set to Fancy, so that shadows show'); this.syncOptions(); }
           }
-          if (o.key === 'lighting' && G.settings.lighting === 'real') this.toast('Realistic graphics: relief, soft shadows, reflections and glow. If the game slows down, set Lighting back to Max.', 7);
+          if (o.key === 'lighting' && G.settings.lighting === 'real') this.toast(isTouchDevice ? 'Realistic graphics, made lighter for a tablet. If the game slows down too much it goes back to Max by itself.' : 'Realistic graphics: relief, soft shadows, reflections and glow. If the game slows down, set Lighting back to Max.', 7);
           this.applySetting(o.key);
           sync();
         });

@@ -7,6 +7,7 @@
 //   - smoothed edges (FXAA), a film's contrast and colour, and darker corners.
 // Nothing here knows about blocks: it works on the finished picture. With Realistic off none of it exists.
 import * as THREE from 'three';
+import { isTouchDevice } from './game.js';
 
 const VS = `
 varying vec2 vUv;
@@ -41,13 +42,18 @@ void main() {
     float turn = 6.2831853 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
     float reach = 0.7 / max(dist, 0.3) * 0.55;   // (about 0.7 of a block, on the screen)
     float sum = 0.0;
-    for (int i = 0; i < 10; i++) {
-      float f = (float(i) + 0.5) / 10.0, a = turn + float(i) * 2.399963;
+#ifdef LITE
+    const int NA = 6;   // (fewer on a tablet)
+#else
+    const int NA = 10;
+#endif
+    for (int i = 0; i < NA; i++) {
+      float f = (float(i) + 0.5) / float(NA), a = turn + float(i) * 2.399963;
       vec3 d = viewAt(vUv + vec2(cos(a), sin(a) * (uPx.y / uPx.x)) * reach * sqrt(f)) - p;
       float len2 = dot(d, d);
       sum += max(dot(n, d) * inversesqrt(len2 + 1e-5) - 0.12, 0.0) / (1.0 + len2 * 2.2);
     }
-    ao = 1.0 - clamp(sum / 10.0 * 2.3, 0.0, 0.72);
+    ao = 1.0 - clamp(sum / float(NA) * 2.3, 0.0, 0.72);
     ao = mix(ao, 1.0, smoothstep(45.0, 100.0, dist));
   }
   gl_FragColor = vec4(glow, ao);
@@ -115,9 +121,14 @@ void main() {
     float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
     vec3 rays = vec3(0.0);
     float w = 1.0;
-    for (int i = 0; i < 16; i++) {
-      vec2 at = vUv + to * ((float(i) + jitter) / 16.0) * 0.92;
-      rays += texture2D(tFar, at).rgb * w;
+#ifdef LITE
+    const int NR = 8;
+#else
+    const int NR = 16;
+#endif
+    for (int i = 0; i < NR; i++) {
+      vec2 at = vUv + to * ((float(i) + jitter) / float(NR)) * 0.92;
+      rays += texture2D(tFar, at).rgb * w * (16.0 / float(NR)) * (NR == 16 ? 1.0 : 0.6);
       w *= 0.93;
     }
     col += rays * uSunTint * (uSun.z * 0.05) * smoothstep(1.3, 0.2, length(to * vec2(1.0, uPx.x / uPx.y)));
@@ -143,7 +154,7 @@ function target(w, h, depth) {
   return t;
 }
 function build() {
-  const mat = (fs, uniforms) => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: fs, uniforms, depthTest: false, depthWrite: false });
+  const mat = (fs, uniforms) => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: fs, uniforms, depthTest: false, depthWrite: false, defines: isTouchDevice ? { LITE: '' } : {} });
   P.pre = mat(PRE_FS, { tColor: { value: null }, tDepth: { value: null }, uProjInv: { value: new THREE.Matrix4() }, uPx: { value: new THREE.Vector2() } });
   P.copy = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: COPY_FS, uniforms: { tColor: { value: null }, tDepth: { value: null } }, depthTest: true, depthFunc: THREE.AlwaysDepth, depthWrite: true });
   P.blur = mat(BLUR_FS, { tMap: { value: null }, uStep: { value: new THREE.Vector2() } });

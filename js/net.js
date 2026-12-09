@@ -239,7 +239,7 @@ export class Avatar {
 }
 
 // What this page knows how to do (the server's MIN_PAGE)
-export const CAPS = 15;
+export const CAPS = 16;   // (16 knows helicopters)
 // ---------------------------------------------------------------- session
 export class Net {
   constructor(role, name) {

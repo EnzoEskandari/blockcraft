@@ -50,6 +50,7 @@ class Particles {
     });
     this.points = new THREE.Points(g, this.mat);
     this.points.frustumCulled = false;
+    this.points.layers.set(5);   // (drawn with the water and glass, after them in Realistic graphics, so water never hides smoke)
     R.scene.add(this.points);
   }
   // (`drift`: a falling leaf, which flutters from side to side and never falls fast)

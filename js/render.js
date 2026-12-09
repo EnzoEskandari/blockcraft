@@ -185,11 +185,16 @@ float sunAt(vec3 sc) {
   // so a shadow has a soft edge instead of a stepped one)
   float turn = 6.2831853 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   float s = 0.0;
-  for (int i = 0; i < 9; i++) {
-    float f = sqrt((float(i) + 0.5) / 9.0), b = turn + float(i) * 2.399963;
+#ifdef LITE
+  const int NT = 4;   // (fewer on a tablet)
+#else
+  const int NT = 9;
+#endif
+  for (int i = 0; i < NT; i++) {
+    float f = sqrt((float(i) + 0.5) / float(NT)), b = turn + float(i) * 2.399963;
     s += texture(uShadowMap, vec3(sc.xy + t * 2.3 * f * vec2(cos(b), sin(b)), z - 0.00005));
   }
-  return s / 9.0;
+  return s / float(NT);
 #elif TAPS == 1
   return texture(uShadowMap, vec3(sc.xy, z));
 #elif TAPS == 2
@@ -231,12 +236,13 @@ void main() {
   }
   float sunK = vS.x, skyK = vS.y;
 #ifdef REAL
-  // Realistic: every surface has relief. The brighter dots of its texture stand proud of the darker ones (read
-  // from a smoothed copy of the texture, so the relief is rounded and not stepped), and the sun lights the side
-  // of each bump that is turned to it. No two blocks are quite the same shade, and close up there is a fine grain.
+  // Realistic: every surface has a little relief, a dot of its texture at a time (so the pixel art stays crisp:
+  // 1.12.7; the smooth, sliding relief before it looked smeared). Each dot is tilted a little by how much it
+  // stands out from its neighbours (the brighter ones stand proud, see reliefData), so the sun picks out the
+  // grain of wood, the mortar of bricks and the lumps of stone without changing a single dot's colour.
   vec3 N = vN.xyz;
   if (vN.w < 0.5 && !lava && !water) {
-    float near = 1.0 - smoothstep(20.0, 56.0, vL.z);
+    float near = 1.0 - smoothstep(16.0, 40.0, vL.z);
     if (near > 0.0) {
       // (which way the texture runs across this side, from how it changes over the screen)
       vec3 dpx = dFdx(vView), dpy = dFdy(vView);
@@ -245,55 +251,19 @@ void main() {
       vec3 T = pa * dux.x + pb * duy.x, B = pa * dux.y + pb * duy.y;
       float inv = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-12));
       T *= inv; B *= inv;
-      float lod = max(0.0, 0.5 * log2(max(dot(dux, dux), dot(duy, duy)) * 256.0));
-      float e = 0.5 / 16.0;
-      // Close to, the relief has real depth: the low parts of a texture lie below its surface, so they slide
-      // behind the high parts as you look across it (found by stepping down into the surface along the line of
-      // sight), and the high parts keep the sun off the low ones beside them
-      // (not glass or water, which are seen through, nor leaves, which are full of holes)
-      float deep = uAlphaTest > 0.3 && abs(vS.w - 0.25) > 0.1 ? 1.0 - smoothstep(10.0, 18.0, vL.z) : 0.0;
-      float h0 = heightAt(uvw, lod);
-      float selfShade = 0.0;
-      if (deep > 0.0) {
-        const float DEPTH = 0.07;   // (a little over one dot of the texture)
-        vec3 V = normalize(-vView);
-        vec2 slide = vec2(dot(V, T), dot(V, B)) / max(dot(V, vN.xyz), 0.3) * (DEPTH * deep);
-        float level = 1.0;
-        vec2 o = vec2(0.0);
-        for (int i = 0; i < 14; i++) {
-          if (h0 >= level) break;
-          level -= 1.0 / 14.0;
-          o -= slide / 14.0;
-          h0 = heightAt(uvw + vec3(o, 0.0), lod);
-        }
-        // (between the last two steps, where the line of sight meets the surface)
-        float before = heightAt(uvw + vec3(o + slide / 14.0, 0.0), lod) - (level + 1.0 / 14.0), after = h0 - level;
-        o += slide / 14.0 * clamp(after / max(after - before, 1e-4), 0.0, 1.0) * step(level, 0.999);
-        uvw.xy += o;
-        c = textureGrad(uAtlas, uvw, dux, duy);
-        if (c.a < uAlphaTest) discard;   // (it slid on to a hole: a ladder, a door's window)
-        h0 = heightAt(uvw, lod);
-        // towards the sun from there: is anything higher in the way?
-        float lz = dot(uSunDir, vN.xyz);
-        if (lz > 0.04 && vS.x > 0.001) {
-          vec2 toSun = vec2(dot(uSunDir, T), dot(uSunDir, B)) / max(lz, 0.25) * (DEPTH * deep);
-          for (int i = 1; i <= 5; i++) {
-            float f = float(i) / 5.0;
-            float over = heightAt(uvw + vec3(toSun * f * (1.0 - h0), 0.0), lod) - (h0 + (1.0 - h0) * f);
-            selfShade = max(selfShade, clamp(over * 6.0, 0.0, 1.0));
-          }
-        }
-      }
-      float hu = heightAt(uvw + vec3(e, 0.0, 0.0), lod), hv = heightAt(uvw + vec3(0.0, e, 0.0), lod);
-      N = normalize(N - (T * (hu - h0) + B * (hv - h0)) * (5.0 * near));
-      // (and the hollows are a little darker)
-      c.rgb *= mix(1.0, 0.8 + 0.3 * h0, 0.7 * near);
-      sunK = (vS.x > 0.001 ? max(dot(N, uSunDir), 0.0) * 1.12 : 0.0) * (1.0 - 0.75 * selfShade);
-    } else sunK = vS.x;
-    c.rgb *= 0.955 + 0.09 * hash3(floor(vCell - vN.xyz * 0.5 + 0.001));
-    float close = 1.0 - smoothstep(5.0, 11.0, vL.z);
-    if (close > 0.0) c.rgb *= 1.0 + (hash3(floor((vCell + vN.xyz * 0.02) * 64.0)) - 0.5) * 0.07 * close;
-    skyK = vS.y * clamp(1.0 + 0.45 * (N.y - vN.y), 0.72, 1.2);
+      // the middle of this dot and of the ones beside it
+      vec2 dot0 = (floor(uvw.xy * 16.0) + 0.5) / 16.0;
+      float h0 = heightAt(vec3(dot0, uvw.z), 0.0);
+      float hr = heightAt(vec3(dot0 + vec2(1.0 / 16.0, 0.0), uvw.z), 0.0), hl = heightAt(vec3(dot0 - vec2(1.0 / 16.0, 0.0), uvw.z), 0.0);
+      float hu = heightAt(vec3(dot0 + vec2(0.0, 1.0 / 16.0), uvw.z), 0.0), hd = heightAt(vec3(dot0 - vec2(0.0, 1.0 / 16.0), uvw.z), 0.0);
+      N = normalize(N - (T * (hr - hl) + B * (hu - hd)) * (0.9 * near));
+      // (the hollows a touch darker)
+      c.rgb *= mix(1.0, 0.9 + 0.16 * h0, near);
+      sunK = vS.x > 0.001 ? max(dot(N, uSunDir), 0.0) * 1.12 : 0.0;
+    }
+    // (no two blocks quite the same shade)
+    c.rgb *= 0.975 + 0.05 * hash3(floor(vCell - vN.xyz * 0.5 + 0.001));
+    skyK = vS.y * clamp(1.0 + 0.3 * (N.y - vN.y), 0.8, 1.15);
   }
 #endif
   // the sun (or the moon): read from the shadow map around you, and guessed from the open sky further off
@@ -407,7 +377,11 @@ void main() {
         vec3 pv = mat3(viewMatrix) * vView, rv = mat3(viewMatrix) * rd;
         float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
         float s = 0.5 * (1.0 + 0.3 * jitter);
+#ifdef LITE
+        for (int i = 0; i < 10; i++) {
+#else
         for (int i = 0; i < 20; i++) {
+#endif
           vec3 q = pv + rv * s;
           if (q.z > -0.1) break;
           vec4 cl = projectionMatrix * vec4(q, 1.0);
@@ -419,7 +393,11 @@ void main() {
             mirror = mix(mirror, texture(uScene, u).rgb, edge.x * edge.y);
             break;
           }
+#ifdef LITE
+          s *= 1.6;
+#else
           s *= 1.3;
+#endif
         }
       }
       col2 = mix(body, mirror, surface ? fres : fres * 0.5);
@@ -537,7 +515,8 @@ void main() {
 
 export function pixelRatio() {
   // (Realistic graphics do a great deal of work for every dot, and smooth the edges themselves: no more than 1.5)
-  return Math.min(window.devicePixelRatio || 1, isTouchDevice || (R.gfx && R.gfx.real) ? 1.5 : 2);
+  // (and on a tablet in Realistic, 1.25: its graphics chip has every dot to work hard on)
+  return Math.min(window.devicePixelRatio || 1, isTouchDevice && R.gfx && R.gfx.real ? 1.25 : isTouchDevice || (R.gfx && R.gfx.real) ? 1.5 : 2);
 }
 
 // How bright the sky's light looks: nights are dark but you can still find your way (the game itself,
@@ -663,7 +642,8 @@ export function applyGraphics() {
   const st = G.settings, r = R.renderer;
   // Realistic (Lighting set to 'real'; not on touch devices, whose graphics chips it would be too much for) is
   // Max and more: relief on every surface, soft shadows, shine, rolling water, and the finishing pass in post.js
-  const real = st.lighting === 'real' && !isTouchDevice && !R.realBroken;
+  // (1.12.7: on tablets too, with lighter shadows, reflections and finishing: LITE)
+  const real = st.lighting === 'real' && !R.realBroken;
   const lighting = real ? 'max' : ['simple', 'fancy', 'max'].includes(st.lighting) ? st.lighting : 'max';
   const textures = ['fast', 'fancy', 'max'].includes(st.textures) ? st.textures : 'fancy';
   let q = SHADOW_Q[st.shadowQ] ? st.shadowQ : st.shadowQ === 'off' ? 'off' : 'high';
@@ -691,6 +671,7 @@ export function applyGraphics() {
   if (lighting === 'max') defines.WATERFX = '';
   if (lighting !== 'simple') defines.GLOSS = '';
   if (real) defines.REAL = '';
+  if (real && isTouchDevice) defines.LITE = '';
   const key = JSON.stringify(defines);
   if (key !== R.defineKey) {
     R.defineKey = key;

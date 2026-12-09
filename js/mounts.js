@@ -153,7 +153,7 @@ Object.assign(MOB_TYPES, {
 });
 // A car keeps its paint (and the gas it had before 1.12, when cars stopped needing it: kept, so nothing saved changes)
 const FUEL_MAX = 100, FUEL_CAN = 25;
-export const CARS = { car: 'car', sports_car: 'sports_car', supercar: 'supercar', plane: 'plane', fighter_jet: 'fighter_jet' };   // (the item that sets each vehicle down)
+export const CARS = { car: 'car', sports_car: 'sports_car', supercar: 'supercar', plane: 'plane', fighter_jet: 'fighter_jet', helicopter: 'helicopter' };   // (the item that sets each vehicle down)
 const carGear = (saved) => {
   const g = saved && typeof saved === 'object' ? saved : {};
   return { coat: Number.isFinite(g.coat) ? Math.abs(g.coat | 0) % CAR_COLORS.length : Math.floor(rand() * CAR_COLORS.length), fuel: Number.isFinite(g.fuel) ? Math.max(0, Math.min(FUEL_MAX, g.fuel)) : FUEL_CAN,
@@ -358,7 +358,7 @@ export function applyUse(p, m, r) {
     sfx('saddle', m.pos);
   } else if (r.did === 'ungear') sfx('saddle', m.pos);
   else if (r.did === 'hint') p.hint(r.text);
-  else if (r.did === 'mount') { p.mountUp(m); if (m.def.plane) p.hint('W/S: throttle. Look to steer. E: load ammo'); else if (m.def.car) { /* (nothing to say) */ } else if (m.gear && !m.gear.tame) p.hint('Hold on! It will throw you until it trusts you'); else if (m.gear && !m.gear.saddle) p.hint('Without a saddle it goes where it likes'); }
+  else if (r.did === 'mount') { p.mountUp(m); if (m.def.heli) p.hint(G.touchMode ? 'Stick: fly. Up and Down buttons: climb and come down. Look to turn' : 'W A S D: fly. Space: up. Shift: down (on the ground, Shift gets out). Look to turn. E: load ammo'); else if (m.def.plane) p.hint('W/S: throttle. Look to steer. E: load ammo'); else if (m.def.car) { /* (nothing to say) */ } else if (m.gear && !m.gear.tame) p.hint('Hold on! It will throw you until it trusts you'); else if (m.gear && !m.gear.saddle) p.hint('Without a saddle it goes where it likes'); }
   else if (r.did === 'off') p.dismount(r.why);
   else if (r.did === 'tamed') { G.ui.toast(`The ${m.def.name.toLowerCase()} is tame. Put a saddle on it to ride where you like`); sfx('levelup', null, { vol: 0.5 }); if (G.adv) G.adv.did('tame'); }
 }

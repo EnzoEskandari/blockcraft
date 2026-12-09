@@ -535,6 +535,7 @@ item(458, 'short_range_missile', 'Short-Range Missile', { stack: 4 });
 item(459, 'medium_range_missile', 'Medium-Range Missile', { stack: 4 });
 item(460, 'long_range_missile', 'Long-Range Missile', { stack: 4 });
 item(461, 'targeting_system', 'Targeting System', { stack: 1 });
+item(462, 'helicopter', 'Helicopter', { stack: 1 });   // (1.12.7)
 // (1.10.5) spawn eggs, in the creative inventory: one for every creature in the game, with its name and the
 // colours of the egg (shell, spots). Use one on a block and the creature hatches there; use one on a spawner and the spawner
 // makes that creature from then on. The numbers are kept forever, so new creatures go on the end.
@@ -717,6 +718,7 @@ const RECIPE_DEFS = [
   { shape: ['DGD', 'BBB', 'C C'], key: { D: 'diamond', G: 'glass', B: 'gold_block', C: 'coal_block' }, out: ['supercar', 1] },
   { shape: [' G ', 'III', ' I '], key: { G: 'glass', I: 'iron_block' }, out: ['plane', 1] },
   { shape: ['DGD', 'III', 'R R'], key: { D: 'diamond', G: 'glass', I: 'iron_block', R: 'redstone_block' }, out: ['fighter_jet', 1] },
+  { shape: ['III', 'GRG', 'B B'], key: { I: 'iron_ingot', G: 'glass', R: 'redstone_block', B: 'iron_block' }, out: ['helicopter', 1] },
   { shape: ['I', 'T', 'R'], key: { I: 'iron_ingot', T: 'tnt', R: 'redstone' }, out: ['missile', 2] },
   { shape: ['G', 'P'], key: { G: 'gunpowder', P: 'paper' }, out: ['flare', 4] },
   { shape: ['IDI', 'RBR', 'OOO'], key: { I: 'iron_block', D: 'diamond', R: 'redstone_block', B: 'tnt', O: 'obsidian' }, out: ['turret', 1] },

@@ -127,6 +127,20 @@ const AIRBASE = {
 export const UPDATES = [
   {
     // a small update: it keeps the Arsenal picture
+    version: '1.12.7', name: 'Rotor Wash', date: '2026-12-08',
+    splashes: ['Bang!', 'Reload!', 'Nine guns!', 'Steady aim!', 'Fox two!', 'Lock on!', 'Turret online!', 'Tracers!', 'Incoming!', 'Launch!', 'Duck and cover!', 'Keep your stuff!', 'Eyes front!', 'Left click!', 'Hit!', 'Golden hour!', 'Crystal clear!', 'Get to the chopper!', 'Hover!'],
+    scene: AIRBASE,
+    notes: [
+      'Helicopters! Set one down and get in: the rotor takes a moment to spin up, then W A S D fly it about (Ctrl for faster), Space climbs and Shift comes down. With neither it hovers where it is. It turns to wherever you look, and leans into where it is going.',
+      'Its guns fire where you look on click, missiles on right-click or R, and flares on X. Load it with E, like a plane. On a touch screen the stick flies it, and Up and Down buttons climb and come down.',
+      'Land it gently with Shift, then press Shift again to get out. Make one with three iron ingots on top, glass, a block of redstone and glass in the middle, and an iron block in each bottom corner.',
+      'Turrets and missile silos can be set up on iPad: tap one, or use the button that appears when you face it.',
+      'Realistic graphics now work on iPad too, made lighter for a tablet. The relief on blocks is crisp now: every dot of a texture stays sharp, without the smearing it had.',
+      'In Realistic graphics, rain, smoke and flashes no longer vanish behind water.',
+    ],
+  },
+  {
+    // a small update: it keeps the Arsenal picture
     version: '1.12.5', name: 'Clear Water', date: '2026-11-09',
     splashes: ['Bang!', 'Reload!', 'Nine guns!', 'Steady aim!', 'Fox two!', 'Lock on!', 'Turret online!', 'Tracers!', 'Incoming!', 'Launch!', 'Duck and cover!', 'Keep your stuff!', 'Eyes front!', 'Still here!', 'Left click!', 'Hit!', 'Golden hour!', 'Lens flare!', 'Crystal clear!', 'Surf\'s up!'],
     scene: AIRBASE,

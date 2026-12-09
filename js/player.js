@@ -358,6 +358,9 @@ export class Player {
     const m = this.riding, w = G.world;
     if (m.dead || m.removed || !G.entities.mobs.includes(m)) { this.dismount(); return; }
     if (!input.sneak) this.rideSneak = false;
+    // (in a helicopter off the ground, Shift takes it down instead: you get out once it has landed and Shift is
+    // pressed again)
+    if (input.sneak && m.def.heli && !this.onGround) this.rideSneak = true;
     if (input.sneak && !this.rideSneak) { this.dismount(); return; }
     if (input.swapHands && !this.dead && !m.def.plane) this.swapHands();   // (in a plane F drops flares)
     this.sprinting = this.sneaking = this.swimming = this.flying = false;
@@ -755,7 +758,7 @@ export class Player {
     // Touch: a villager you are standing by and facing can be traded with from the Trade button (a tap
     // on a villager hits it, as it does anything else)
     this.tradeMob = G.touchMode && !this.frozen ? (this.riding || this.villagerInReach()) : null;
-    this.useLabel = !this.tradeMob ? '' : this.riding ? 'Get off' : this.tradeMob.def.villager ? 'Trade' : useLabel(this, this.tradeMob);
+    this.useLabel = !this.tradeMob ? '' : this.riding ? 'Get off' : this.tradeMob.def.villager ? 'Trade' : this.tradeMob.def.turret ? 'Set Targets' : this.tradeMob.def.silo ? 'Open Silo' : useLabel(this, this.tradeMob);
 
     // Touch tap: hit a mob, otherwise use/place; with food in hand a tap starts eating
     if (input.tap && !this.frozen) {
@@ -764,6 +767,8 @@ export class Player {
       const fb = (!target || !target.mob) && G.entities.pickFireball && G.entities.pickFireball(r.ox, r.oy, r.oz, r.dx, r.dy, r.dz, 5.5);
       if (fb) { fb.reflect({ x: r.dx, y: r.dy, z: r.dz }); this.swing(); }
       else if (this.eating && this.eating.auto) this.eating = null;
+      // (a tap on a turret or a silo opens it, as a click with the use button does: there is no use button here)
+      else if (target && target.mob && !target.mob.dead && (target.mob.def.turret || target.mob.def.silo)) this.use(target, true);
       else if (gun) fireGun(this, gun);   // (a tap with a gun is a shot, at a creature in reach too)
       else if (target && target.mob) this.attack(target.mob);
       else if (isFood) {
@@ -809,7 +814,7 @@ export class Player {
     const reach = (this.creative ? 6 : 5) - 1.5;
     let best = null, bd = reach;
     for (const m of G.entities.mobs) {
-      if (!(m.def.villager || m.def.mount) || m.dead) continue;
+      if (!(m.def.villager || m.def.mount || m.def.turret || m.def.silo) || m.dead) continue;   // (and turrets and silos, to set up: 1.12.7)
       const dx = m.pos.x - ex, dy = m.pos.y + m.h * 0.6 - ey, dz = m.pos.z - ez;
       const dist = Math.hypot(dx, dy, dz);
       if (dist >= bd || dist < 0.01) continue;
@@ -965,7 +970,7 @@ export class Player {
     // a boat is set down on water (or on the ground) where you point
     const turret = held && (held.id === ID.turret || held.id === ID.missile_turret || held.id === ID.missile_silo) ? ITEMS[held.id].key : null;
     if (held && (held.id === ID.boat || turret || CARS[ITEMS[held.id].key]) && !mob) {
-      const car = turret || CARS[ITEMS[held.id].key], big = !!turret || car === 'plane' || car === 'fighter_jet';
+      const car = turret || CARS[ITEMS[held.id].key], big = !!turret || car === 'plane' || car === 'fighter_jet' || car === 'helicopter';
       const r = this.pickRay(this.lastInput || {});
       const hit = raycast(G.world, r.ox, r.oy, r.oz, r.dx, r.dy, r.dz, 5.5, (id) => id === B.water || BLOCKS[id].solid);
       if (!hit) return false;

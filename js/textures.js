@@ -1621,6 +1621,11 @@ Object.assign(ART, {
     '...OWWCCCCWWO...', '..OWWWCCCCWWWO..', '.OWWWWCCCCWWWWO.', 'OOOOOOCCCCOOOOOO', '.....OCCCCO.....', '....OWOCCOWO....',
     '...OWWOFFOWWO...', '...OOOOOOOOOO...',
   ],
+  helicopter: [
+    '................', 'OOOOOOOOOOOOOO..', '......OO........', '.....OCCCO......', '..OOOCCCCCCO....', '.OGGOCCCCCCCO...',
+    'OGGGOCCCCCCCCOOO', 'OGGGOCCCCCCCCCCO', '.OGGCCCCCCCOOOOO', '..OCCCCCCCO..OCO', '...OOOOOOO....O.', '...O.....O......',
+    '.OOOOOOOOOOO....',
+  ],
   missile: [
     '................', '.......OO.......', '......ORRO......', '......OWWO......', '......OWWO......', '......OWWO......',
     '......OWWO......', '......OWWO......', '......OWWO......', '.....OOWWOO.....', '....OFOWWOFO....', '....OFOWWOFO....',
@@ -1863,6 +1868,7 @@ Object.assign(ITEM_ART, {
   car: ['car', { O: [30, 20, 20], C: [200, 40, 36], c: [140, 26, 24], G: [170, 220, 240], Y: [255, 236, 150], B: [36, 36, 38] }],
   plane: ['plane', { O: [40, 30, 20], C: [200, 46, 40], W: [230, 230, 224], G: [120, 170, 210] }],
   fighter_jet: ['fighter_jet', { O: [30, 32, 36], C: [130, 136, 142], W: [160, 166, 172], G: [60, 90, 120], F: [255, 150, 40] }],
+  helicopter: ['helicopter', { O: [26, 30, 24], C: [74, 92, 70], G: [150, 200, 230] }],
   missile: ['missile', { O: [40, 40, 44], W: [236, 236, 236], R: [200, 40, 30], F: [120, 120, 126] }],
   flare: ['flare', { O: [80, 30, 20], P: [214, 60, 40], p: [170, 40, 28], R: [255, 120, 40], Y: [255, 230, 120] }],
   turret: ['turret', { O: [30, 30, 30], H: [112, 116, 112], S: [160, 164, 160], P: [90, 92, 90], B: [56, 58, 56], Y: [200, 170, 40] }],

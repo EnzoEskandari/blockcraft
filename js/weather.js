@@ -166,6 +166,7 @@ function strike() {
   g.setIndex(idx);
   const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xf2f4ff, side: THREE.DoubleSide, fog: false, transparent: true, opacity: 0.95, depthWrite: false }));
   m.frustumCulled = false;
+  m.layers.set(5);   // (see the particles in entities.js)
   R.scene.add(m);
   S.bolt = m;
   S.boltT = 0.3;
@@ -222,6 +223,7 @@ function buildRain() {
   m.frustumCulled = false;
   m.renderOrder = 4;
   m.visible = false;
+  m.layers.set(5);   // (rain is drawn after water: see the particles in entities.js)
   R.scene.add(m);
   S.mesh = m;
 }
