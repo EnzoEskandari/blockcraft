@@ -12,6 +12,7 @@ import { takeTurretList, spawnTurret, rememberPlayer } from './turret.js';
 import { setCmd, takeCmd, triggerCmd, applyToMe } from './cmdblocks.js';
 import { siloMsg, spawnSilo } from './silo.js';
 import { craterMsg } from './warheads.js';
+import { playerOut, buildMap } from './bedwars.js';
 import { decideTie } from './leads.js';
 import { hatch } from './eggs.js';
 import { BLOCKS, B, ITEMS } from './blocks.js';
@@ -239,7 +240,7 @@ export class Avatar {
 }
 
 // What this page knows how to do (the server's MIN_PAGE)
-export const CAPS = 16;   // (16 knows helicopters)
+export const CAPS = 17;   // (17 knows Bed Wars, 16 helicopters)
 // ---------------------------------------------------------------- session
 export class Net {
   constructor(role, name) {
@@ -378,6 +379,12 @@ export class Net {
   lost() {
     if (this.closed) return;
     this.shutdown();
+    // (1.12.8) still in the world: it goes on as it is while this page gets back in behind the scenes (the world stays,
+    // this closed connection stands in until then: see Game.softRejoin)
+    if (G.net === this && !this.solo && G.state === 'playing' && G.world && G.worldMeta && G.worldMeta.online && G.game.softRejoin) {
+      G.game.softRejoin(this, this.role === 'host' ? 700 : 2500 + Math.min(this.id, 8) * 400);
+      return;
+    }
     if (G.net === this) G.net = null;
     if (this.solo) { G.game.watchEnded(this.solo, this.hostName); return; }
     const wait = this.role === 'host' ? 700 : 2500 + Math.min(this.id, 8) * 400;
@@ -732,6 +739,7 @@ export class Net {
         if (m && !m.removed && m.def.mount) this.sendTo(from, { k: 'mur', id: d.id, r: decideUse(m, from, d.i | 0, !!d.s) });
         break;
       }
+      case 'bwout': if (a && a.name) playerOut(a.name); break;   // (a guest is out of Bed Wars)
       case 'tie': decideTie(from, d.x | 0, d.y | 0, d.z | 0); break;   // (a guest at a fence post with their leads)
       case 'egg': {
         // (a guest used a spawn egg, near where they are, in a world in Creative)
@@ -931,6 +939,8 @@ export class Net {
       case 'rw': G.game.rewoundByHost(d); break;
       case 'rwp': G.game.keepMyPoint(d.t); break;
       case 'kinv': G.game.setKeepInv(!!d.v, true); break;
+      case 'bw': if (w && d.s && typeof d.s === 'object') w.flags.bw = d.s; break;   // (Bed Wars: the game as it stands)
+      case 'bwreset': if (w) buildMap(w, false); break;
       case 'ar': { const a = d.a; G.entities.spawnArrow(a[0], a[1], a[2], a[3], a[4], a[5], 'fx', { effect: a[6] ? 'slow' : null, bullet: a[7] ? 'bullet' : null, tracer: a[7] === 2 }); break; }
       case 'vfx': if (G.onVfx) G.onVfx(d.t, d.a); break;
       case 'th': { const a = d.a; G.entities.spawnPotion(a[0], a[1], a[2], a[3], a[4], a[5], a[6], true); break; }

@@ -25,6 +25,7 @@ import './dimmobs.js';
 import { itemShape } from './itemmodels.js';
 import { tickWarheads, clearWarheads, carveWaiting } from './warheads.js';
 import { tickWatch, stopWatch } from './watch.js';
+import { tickBedwars, bwBlockChanged, buildMap, BW_Y } from './bedwars.js';
 import { savePoint, latestPoint, listPoints, forgetWorld } from './rewind.js';
 import { startPanorama, stopPanorama, panoramaFrame } from './panorama.js';
 import { tickWeather, resetWeather, weatherState, weatherKind, setWeather } from './weather.js';
@@ -138,7 +139,9 @@ const S = {
 
 // ---------------------------------------------------------------- chunk streaming
 function buildOffsets() {
-  const rd = G.settings.renderDist + 1;
+  // (made out to two chunks past what is drawn: a chunk is drawn once all eight round it are made, so the ones at the
+  // edge of the view need theirs; at view distance 2 a world used to wait for them for ever while loading)
+  const rd = G.settings.renderDist + 2;
   const out = [];
   for (let dz = -rd; dz <= rd; dz++) {
     for (let dx = -rd; dx <= rd; dx++) {
@@ -202,11 +205,9 @@ function updateChunks(budget) {
   const t0 = performance.now();
   const pcx = Math.floor(p.pos.x) >> 4, pcz = Math.floor(p.pos.z) >> 4;
   const rd = G.settings.renderDist;
-  // in a fast plane, the land is built round a point a chunk and a half ahead of it, so it is there in time (no further: the ring
-  // built round it must stay inside the ring kept round the player)
+  // In a fast plane (1.12.8) the land is built in the order it will come into view: straight ahead first, out to two
+  // chunks past the view distance, then the sides, and nothing behind that is about to be left (see flightOrder)
   const fast = p.riding && p.riding.def.plane && Math.hypot(p.vel.x, p.vel.z) > 30 ? p.vel : null;
-  const lead = fast ? Math.min(1.5, Math.hypot(fast.x, fast.z) / 40) / Math.hypot(fast.x, fast.z) : 0;
-  const acx = fast ? Math.floor(p.pos.x / 16 + fast.x * lead) : pcx, acz = fast ? Math.floor(p.pos.z / 16 + fast.z * lead) : pcz;
 
   // Chunks where a block has just changed are drawn again at once, the nearest first, a few a frame: when
   // a great many change together (fires spreading round a crater, a big explosion) the rest follow over the next
@@ -248,20 +249,45 @@ function updateChunks(budget) {
   }
 
   let ops = 0;
-  for (const [dx, dz, d] of S.offsets) {
+  const list = fast ? flightOrder(fast, rd) : S.offsets;
+  for (const [dx, dz, d] of list) {
     if (ops > 0 && performance.now() - t0 > budget) break;
-    const cx = acx + dx, cz = acz + dz;
+    const cx = pcx + dx, cz = pcz + dz;
     const c = w.getChunk(cx, cz);
     if (!c) { w.generate(cx, cz); ops++; continue; }
-    if (c.dirty && d <= rd + 0.5 && neighborsReady(c)) { meshChunk(c); ops++; }
+    // (ahead of a plane, drawn a chunk before it comes into view, so it is there the moment it does)
+    if (c.dirty && d <= rd + (fast ? 1.5 : 0.5) && neighborsReady(c)) { meshChunk(c); ops++; if (fast && d > rd + 0.5) c.mesh && (c.mesh.visible = false); }
   }
+}
+
+// The chunks round a fast plane, soonest seen first: what lies ahead within the view and out to two chunks beyond it,
+// by how far it is less how far ahead (so straight ahead comes before the sides), and behind only what is close.
+// Worked out again when the plane turns more than a little.
+function flightOrder(v, rd) {
+  const sp = Math.hypot(v.x, v.z), ux = v.x / sp, uz = v.z / sp;
+  const F = S.flight;
+  if (F && F.rd === rd && ux * F.ux + uz * F.uz > 0.995) return F.list;
+  const out = [];
+  const R = rd + 2.5;
+  for (let dz = -Math.ceil(R); dz <= Math.ceil(R); dz++) for (let dx = -Math.ceil(R); dx <= Math.ceil(R); dx++) {
+    const d = Math.hypot(dx, dz), ahead = dx * ux + dz * uz;
+    if (d > R || (d > rd + 0.5 && ahead < d * 0.5) || (ahead < -2 && d > 3)) continue;
+    out.push([dx, dz, d, d - ahead * 0.8]);
+  }
+  out.sort((a, b) => a[3] - b[3]);
+  S.flight = { rd, ux, uz, list: out };
+  return out;
 }
 
 function spawnAreaProgress() {
   const w = G.world, p = G.player;
   const pcx = Math.floor(p.pos.x) >> 4, pcz = Math.floor(p.pos.z) >> 4;
   let n = 0, done = 0;
+  // (only what will be drawn: at the smallest view distance the corners of this square never are, and loading
+  // used to wait for them for ever)
+  const rd = G.settings.renderDist;
   for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) {
+    if (Math.hypot(dx, dz) > rd + 0.5) continue;
     n++;
     const c = w.getChunk(pcx + dx, pcz + dz);
     if (c && c.meshed) done++;
@@ -283,6 +309,7 @@ function onBlockChange(x, y, z, oldId, newId) {
   S.rwDirty = true;
   if (G.net) G.net.blockChanged(x, y, z, newId);
   if (isGuest()) return;   // falling sand, water and the rest happen on the host
+  if (w.empty && G.worldMeta.kind === 'bedwars') bwBlockChanged(x, y, z, oldId);
   S.updates.push(x, y, z);
   if (newId === B.charred_skull_block) summonWither(w, x, y, z);
   // any change can start, stop or turn a flow: the liquid here and next to it takes another look
@@ -1239,10 +1266,10 @@ export const Game = {
     return b.msg;
   },
 
-  async createOnline(name, seedText, mode) {
+  async createOnline(name, seedText, mode, kind) {
     const r = await fetch('/api/worlds', {
       method: 'POST', headers: { 'content-type': 'application/json', ...authHeader(G.account) },
-      body: JSON.stringify({ name, seed: makeSeed(seedText), mode }),
+      body: JSON.stringify({ name, seed: makeSeed(seedText), mode, kind }),
     });
     if (!r.ok) throw new Error('Could not create the world. Check your connection.');
     return r.json();
@@ -1301,7 +1328,7 @@ export const Game = {
     else if (res.host.save) { try { data = JSON.parse(res.host.save); } catch { data = null; } }
     const m = res.host.meta;
     S.saveVersion = Math.max(res.host.v || 0, (backup && backup.v) || 0);
-    startWorld({ online: id, id: null, dim: room, name: m.name, seed: m.seed, mode: m.mode, created: m.created, me: acc.id, meName: acc.name }, data, { me: res.me });
+    startWorld({ online: id, id: null, dim: room, name: m.name, seed: m.seed, mode: m.mode, kind: m.kind === 'bedwars' ? 'bedwars' : undefined, created: m.created, me: acc.id, meName: acc.name }, data, { me: res.me });
   },
 
   // (admins) Singleplayer worlds being played right now, and into one as a spectator (watch.js)
@@ -1333,6 +1360,54 @@ export const Game = {
       }
     };
     setTimeout(again, 4000);
+  },
+
+  // Back into the same online world after the server restarted (an update) without leaving it (1.12.8): the world
+  // stays on the screen and goes on, and the new connection takes over from the old one when it is ready. Whoever
+  // ran the world keeps running it and sends it straight up; a guest keeps their copy and takes the host's blocks
+  // as they are now. If it comes out differently (someone else now runs the world), it is the old way after all.
+  softRejoin(old, wait) {
+    const id = G.worldMeta.online, dim = G.dim, wasHost = old.role === 'host', world = G.world;
+    const run = (S.rejoinRun || 0) + 1;
+    S.rejoinRun = run;
+    G.ui.toast('Reconnecting to the server… you can keep playing', 6);
+    let tries = 0;
+    const attempt = async () => {
+      if (S.rejoinRun !== run || G.world !== world || G.net !== old) return;
+      const acc = G.account;
+      const mine = playerData(G.player);
+      const haves = {};
+      if (wasHost) { const b = load('online.' + dimKey(id, dim)); if (b && b.meta) haves[dim] = { v: Math.max(b.v || 0, S.saveVersion || 0), meta: b.meta }; }
+      let res;
+      try { res = await Net.connect(id, acc, haves, () => {}, dim, mine, !!old.spec); } catch (err) {
+        if (S.rejoinRun !== run || G.world !== world) return;
+        if (err && err.retry && ++tries < 40) { setTimeout(attempt, Math.min(1500 + tries * 1000, 8000)); if (tries % 4 === 0) G.ui.toast('Still reconnecting… you can keep playing', 5); return; }
+        G.net = null;
+        G.game.rejoin(id, 0, 'Lost connection', 'Your world is saved. Reconnecting…');
+        return;
+      }
+      if (S.rejoinRun !== run || G.world !== world || G.net !== old) { res.net.shutdown(); return; }
+      noteBuild(res.build);
+      if (wasHost && res.host) {
+        // still ours to run: the new connection takes over, and the world goes up as it is now
+        G.net = res.net;
+        S.saveVersion = Math.max(S.saveVersion || 0, res.host.v || 0);
+        saveWorld();
+        G.ui.toast('Back online', 3);
+        return;
+      }
+      if (!wasHost && res.snap && res.snap.seed === world.seed) {
+        G.net = res.net;
+        takeSnapshot(res.snap);
+        G.ui.toast('Back online', 3);
+        return;
+      }
+      // (it came out the other way round: in again from the start)
+      res.net.shutdown();
+      G.net = null;
+      G.game.rejoin(id, 0, 'Reconnecting to the world…', 'Your world is saved.');
+    };
+    setTimeout(attempt, wait);
   },
 
   // Back into the same online world after the connection dropped or the player running it left
@@ -1381,7 +1456,7 @@ export const Game = {
       k: 'world', host: G.net.spec ? '' : G.net.name, name: G.worldMeta.name, seed: w.seed, mode: G.worldMeta.mode,
       time: G.time, day: G.day || 0, nns: G.nightsNoSleep || 0, weather: weatherState(),
       spawn: w.worldSpawn || p.spawn, edits: packEdits(w), guest: playerRecord(w.guests, account, name),
-      legacy: w.legacy ? [...w.legacy] : null, gens: packGens(w), signs: Object.fromEntries(w.signs), cmds: allCmds(), frozen: G.frozen ? 1 : 0, at: G.net.solo ? { ...p.pos } : undefined, keepInv: G.keepInv ? 1 : 0, craters: w.flags.craters || [],
+      legacy: w.legacy ? [...w.legacy] : null, gens: packGens(w), signs: Object.fromEntries(w.signs), cmds: allCmds(), kind: G.worldMeta.kind || undefined, bw: w.flags.bw || undefined, frozen: G.frozen ? 1 : 0, at: G.net.solo ? { ...p.pos } : undefined, keepInv: G.keepInv ? 1 : 0, craters: w.flags.craters || [],
     };
   },
 
@@ -1801,11 +1876,41 @@ function applyPlayerData(p, d) {
   if (p.health <= 0) { p.health = 20; p.pos = { ...p.spawn }; }
 }
 
+// A guest back in after a reconnect, without leaving: the host's blocks as they are now replace this copy's (the chunks
+// that differ are made again from them), and what lives in the world is sent afresh by the host
+function takeSnapshot(snap) {
+  const w = G.world;
+  const fresh = new World(snap.seed, G.dim);
+  unpackEdits(fresh, snap.edits);
+  const keys = new Set([...w.edits.keys(), ...fresh.edits.keys()]);
+  for (const k of keys) {
+    const a = w.edits.get(k), b = fresh.edits.get(k);
+    let same = !!a === !!b && (!a || a.size === b.size);
+    if (same && a) for (const [i, v] of a) if (b.get(i) !== v) { same = false; break; }
+    if (same) continue;
+    if (b) w.edits.set(k, b); else w.edits.delete(k);
+    w.packed.delete(k);
+    const c = w.chunks.get(k);
+    if (c) { disposeChunkMeshes(c); w.chunks.delete(k); }   // (made again from the host's blocks, next frame)
+  }
+  if (snap.signs && typeof snap.signs === 'object') { w.signs = new Map(Object.entries(snap.signs).map(([k, v]) => [k, cleanSign(v)])); S.signsDirty = true; }
+  takeAllCmds(w, snap.cmds);
+  G.frozen = !!snap.frozen; G.keepInv = !!snap.keepInv;
+  if (snap.bw && typeof snap.bw === 'object') w.flags.bw = snap.bw;
+  if (Array.isArray(snap.craters)) w.flags.craters = snap.craters.slice(0, 200).map((K) => ({ ...K, left: Array.isArray(K.left) ? [...K.left] : [] }));
+  G.time = snap.time ?? G.time; G.day = snap.day || 0;
+  resetWeather(snap.weather);
+  // (the creatures and items the old connection knew go: the host sends them all again)
+  if (G.player.riding && G.player.riding.proxy) G.player.dismount();
+  for (const m of G.entities.mobs) if (m.proxy) m.removed = true;
+  for (const it of G.entities.items) if (it.proxy) it.removed = true;
+}
+
 // A guest's copy of the world the host is running
 function startRemoteWorld(snap, onlineId, dim = 'overworld', me = null, watching = null) {
   initAudio();
   teardown();
-  G.worldMeta = { id: null, remote: true, online: onlineId, watching, dim, name: snap.name, seed: snap.seed, mode: snap.mode === 'creative' ? 'creative' : 'survival' };
+  G.worldMeta = { id: null, remote: true, online: onlineId, watching, kind: snap.kind === 'bedwars' ? 'bedwars' : undefined, dim, name: snap.name, seed: snap.seed, mode: snap.mode === 'creative' ? 'creative' : 'survival' };
   G.dim = dim;
   const w = new World(snap.seed, dim);
   if (Array.isArray(snap.legacy) && snap.legacy.length) w.legacy = new Set(snap.legacy);   // the host's old-cave chunks
@@ -1813,6 +1918,7 @@ function startRemoteWorld(snap, onlineId, dim = 'overworld', me = null, watching
   if (snap.signs && typeof snap.signs === 'object') w.signs = new Map(Object.entries(snap.signs).map(([k, v]) => [k, cleanSign(v)]));
   S.signsDirty = true;
   takeAllCmds(w, snap.cmds);
+  if (snap.kind === 'bedwars') { w.empty = true; if (snap.bw && typeof snap.bw === 'object') w.flags.bw = snap.bw; }
   G.frozen = !!snap.frozen;
   G.keepInv = !!snap.keepInv;
   if (Array.isArray(snap.craters)) w.flags.craters = snap.craters.slice(0, 200).map((K) => ({ ...K, left: Array.isArray(K.left) ? [...K.left] : [] }));   // (craters still to be carved in land nobody has been to since)
@@ -1897,6 +2003,12 @@ function startWorld(meta, data, opts = {}) {
   w.stored = new Map(Object.entries((data && data.entities) || {}).map(([k, v]) => [Number(k), v]));
   w.spawned = new Set((data && data.spawned) || []);
   w.flags = (data && data.flags) || {};
+  // Bed Wars: nothing but sky, and (in a new world) the islands, before any land is made (bedwars.js)
+  if (meta.kind === 'bedwars') {
+    w.empty = true;
+    if (!w.flags.bw) w.flags.bw = { phase: 'lobby', round: 0, team: {}, teams: [], out: [] };
+    if (!data) buildMap(w, true);
+  }
   G.frozen = !!w.flags.frozen;   // (/tick freeze lasts until /tick unfreeze, even through a save)
   // Keep Inventory: chosen when the world was made (a new world has no data yet), or later in the Game Menu
   if (!data && Game.newKeepInv) w.flags.keepInventory = true;
@@ -1943,6 +2055,7 @@ function startWorld(meta, data, opts = {}) {
   }
   // where new players appear (always somewhere in the overworld)
   let sp = g && (g.worldSpawn || (g.player && g.player.spawn));
+  if (!sp && meta.kind === 'bedwars') sp = { x: 0.5, y: BW_Y + 1, z: 0.5 };
   if (!sp && dim === 'overworld') { const f = w.findSpawn(); sp = { x: f.x, y: f.h + 1, z: f.z }; }
   w.worldSpawn = sp || null;
   // in an online world everyone's inventory is kept under their account
@@ -2078,6 +2191,7 @@ function frame(dt) {
   pollInput(dt);
   // the world keeps going for everyone else while one player has the menu open
   tickWatch(dt);
+  tickBedwars(dt);
   const paused = (G.screen === 'pause' || G.screen === 'options') && (!G.net || (G.net.solo && G.net.role === 'host'));
   const host = !isGuest();
   // /tick freeze: the world stands still (the time, creatures, items, missiles, water, fire, smoke) while the
@@ -2142,7 +2256,9 @@ function frame(dt) {
     if (host) simulateAroundGuests(4);
   }
   // (more time a frame for building land while a fast plane is getting ahead of it)
-  updateChunks(paused ? 14 : G.player.riding && G.player.riding.def.plane && Math.hypot(G.player.vel.x, G.player.vel.z) > 60 ? 12 : 7);
+  // (more time a frame for the land while a plane outruns it: the faster, the more)
+  const flyS = G.player.riding && G.player.riding.def.plane ? Math.hypot(G.player.vel.x, G.player.vel.z) : 0;
+  updateChunks(paused ? 14 : flyS > 100 ? (isTouchDevice ? 13 : 16) : flyS > 60 ? 12 : 7);
   G.player.updateCamera(dt);
   tickWeather(paused || frozen ? 0 : dt, host);
   // Shadows are the dearest thing drawn. Where the game cannot keep up with them (an old tablet), they

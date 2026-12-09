@@ -62,6 +62,7 @@ Entities.prototype.wildCount = wildCount;
 // On land already seen, now and then a panda or a polar bear or two wanders in from out of sight, by day, while
 // there are few of them about
 Entities.prototype.tickWild = function () {
+  if (G.world && G.world.empty) return;
   const w = G.world;
   if (!w || w.dim !== 'overworld' || !(G.daylight > 0.6)) return;
   this.wildCd = (this.wildCd || 30) - 1;

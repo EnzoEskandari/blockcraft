@@ -19,6 +19,7 @@ import { useEgg } from './eggs.js';
 import { GUNS, fireGun } from './guns.js';
 import { planeFrame } from './planes.js';
 import { openTurret, placeTurret } from './turret.js';
+import { bwDied, bwCanBreak } from './bedwars.js';
 import { openCmdBlock, triggerCmd } from './cmdblocks.js';
 import { openSilo, placeSilo, markTarget } from './silo.js';
 
@@ -881,6 +882,7 @@ export class Player {
     const def = BLOCKS[t.id];
     if (def.hardness < 0 && !this.creative) return;
     if (t.id === B.bedrock && !this.creative) return;
+    if (!bwCanBreak(t.x, t.y, t.z, t.id)) return;   // (Bed Wars: only placed blocks, and other teams' beds)
     const drop = !this.creative;
     G.game.removeBlock(t.x, t.y, t.z, drop, true);
     swingHand();
@@ -1521,6 +1523,7 @@ export class Player {
     if (kind === 'admin') msgs.admin = `You were killed by ${this.lastAttacker || 'an admin'}`;
     msgs.cactus = 'You were pricked to death';
     G.ui.showDeath(msgs[kind] || 'You were slain');
+    bwDied(this);   // (Bed Wars: back in a few seconds, or out)
     if (G.net) {
       const told = { skull: 'was struck down by the Wither', lava: 'tried to swim in lava', fireball: 'was fireballed', wither: 'withered away', fall: 'hit the ground too hard', drown: 'drowned', starve: 'starved to death', void: 'fell out of the world', explosion: 'blew up', fire: 'burned to death', magic: 'was killed by magic', arrow: 'was shot', pearl: 'hit the ground too hard' };
       if (kind === 'player' && this.lastAttacker) told.player = `was slain by ${this.lastAttacker}`;

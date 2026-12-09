@@ -108,6 +108,7 @@ export const PROFESSIONS = {
 // Everything a villager of this profession could ever offer, in order, each marked with the level that
 // unlocks it. `seed` settles the parts that differ between villagers (which book, which colours of wool,
 // how well the gear is enchanted), so the same villager always offers the same things.
+// (Bed Wars adds its shopkeepers' trades here, as shop_0 to shop_3: see bedwars.js)
 export function makeTrades(prof, seed = 1) {
   const P = PROFESSIONS[prof] || PROFESSIONS.nitwit;
   const rng = mulberry32((seed >>> 0) || 1);
@@ -134,7 +135,7 @@ export function makeTrades(prof, seed = 1) {
         sell = { id: ID[t.s[0]], count: t.s[1] };
       }
       if (!buy.id || !sell.id || (buy2 && !buy2.id)) continue;
-      out.push({ buy, buy2, sell, uses: 0, max, lvl: li + 1, xp: TRADE_XP[li] });
+      out.push({ buy, buy2, sell, uses: 0, max, lvl: li + 1, xp: P.shop ? 0 : TRADE_XP[li] });
     }
   });
   return out;

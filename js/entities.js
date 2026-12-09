@@ -502,6 +502,8 @@ export function buildModel(type, variant) {
 // ---------------------------------------------------------------- more mob models
 const V_SKIN = [184, 132, 102];
 const ILL_SKIN = [140, 150, 150];
+// (a Bed Wars shopkeeper wears its team's colour)
+const SHOP_COLORS = [[[200, 50, 44], [255, 214, 90]], [[50, 90, 200], [255, 214, 90]], [[70, 180, 60], [255, 214, 90]], [[220, 190, 50], [90, 60, 30]]];
 const PROF_COLORS = {
   farmer: [[128, 96, 54], [214, 190, 90]], librarian: [[226, 224, 214], [150, 40, 40]],
   armorer: [[70, 70, 76], [30, 30, 30]], weaponsmith: [[56, 56, 66], [150, 40, 40]],
@@ -537,7 +539,7 @@ function robed(skin, robe, accent, face, { arms = 'crossed', extras = [] } = {})
 
 Object.assign(MODELS, {
   villager: (prof) => {
-    const [robe, acc] = PROF_COLORS[prof] || PROF_COLORS.nitwit;
+    const [robe, acc] = PROF_COLORS[prof] || (String(prof).startsWith('shop_') ? SHOP_COLORS[+String(prof).slice(5)] || PROF_COLORS.nitwit : PROF_COLORS.nitwit);
     const extras = prof === 'farmer' ? [{ name: 'hat', parent: 'head', size: [12, 1, 12], pos: [0, 10.5, 0], color: [214, 190, 90] }] : [];
     return robed(V_SKIN, robe, acc, longFace([60, 130, 60], [74, 52, 40]), { extras });
   },
@@ -761,6 +763,17 @@ class Mob {
     }
   }
 
+  // A Bed Wars shopkeeper stands where it was put, turned to whoever is nearest
+  shopkeeper(dt) {
+    this.age += dt; this.hurtTime -= dt; this.invul = 1; this.vel.x = this.vel.z = 0;
+    if (this.home) { this.pos.x = this.home.x; this.pos.y = this.home.y; this.pos.z = this.home.z; }
+    const ps = players();
+    let best = null, bd = 9;
+    for (const q of ps) { const d = Math.hypot(q.pos.x - this.pos.x, q.pos.z - this.pos.z); if (d < bd) { bd = d; best = q; } }
+    if (best) this.yaw = Math.atan2(best.pos.x - this.pos.x, best.pos.z - this.pos.z);
+    this.animate(dt, 0, 99);
+  }
+
   // ------------------------------------------------------------ villagers
   get level() { return levelOf(this.vx || 0); }
   villagerState() {
@@ -846,6 +859,7 @@ class Mob {
   // fx: what the weapon adds { fire: seconds of burning, loot: Looting level, arrow: how far the shot flew }
   hurt(amount, fromX, fromZ, byPlayer, kb = 1, attacker = null, fx = null) {
     if (this.dead || this.invul > 0) return false;
+    if (this.prof && String(this.prof).startsWith('shop_')) return false;   // (shopkeepers can't be hurt)
     if (this.proxy) {
       this.invul = 0.5;
       this.hurtTime = 0.35;
@@ -1050,6 +1064,7 @@ class Mob {
     if (this.proxy) { this.proxyUpdate(dt); return; }
     const def = this.def, w = G.world, p = G.player;
     if (def.ai) { def.ai(this, dt); return; }   // flyers, bosses and other special mobs (dimmobs.js)
+    if (this.prof && String(this.prof).startsWith('shop_')) { this.shopkeeper(dt); return; }   // (a Bed Wars shopkeeper: see bedwars.js)
     if (def.tick) def.tick(this, dt);
     const yaw0 = this.yaw;   // (where it faced before it decided anything this frame: see the lead, below)
     this.age += dt;
@@ -2536,6 +2551,7 @@ export class Entities {
   // Night mobs: picked by biome, spawned in the dark 24-44 blocks from the player
   spawnHostiles() {
     const w = G.world;
+    if (w.empty) return;   // (nothing comes out of the sky in Bed Wars)
     if (w.dim !== 'overworld') { if (this.spawnDim) this.spawnDim(); return; }
     const alive = players().filter((q) => !q.dead);
     if (!alive.length) return;

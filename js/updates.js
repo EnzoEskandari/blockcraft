@@ -127,6 +127,20 @@ const AIRBASE = {
 export const UPDATES = [
   {
     // a small update: it keeps the Arsenal picture
+    version: '1.12.8', name: 'Bed Wars', date: '2026-12-08',
+    splashes: ['Bang!', 'Reload!', 'Nine guns!', 'Steady aim!', 'Fox two!', 'Lock on!', 'Turret online!', 'Tracers!', 'Incoming!', 'Launch!', 'Duck and cover!', 'Keep your stuff!', 'Get to the chopper!', 'Hover!', 'Protect the bed!', 'Bridge it!', 'Final kill!'],
+    scene: AIRBASE,
+    notes: [
+      'Bed Wars! Press Bed Wars on the title screen, create a game and send your friends its join code. Whoever made it presses Start Bed Wars in the Game Menu once everyone is in.',
+      'Up to four teams, each on its own floating island with a bed, an iron block that keeps dropping iron and gold, and a shopkeeper selling wool, planks, end stone, swords, pickaxes, armour, bows, pistols, golden apples, TNT and more. Emeralds appear on the island in the middle.',
+      'Build bridges across and break the other teams\' beds. While your bed stands you come back five seconds after dying; once it is broken, your next death puts you out. The last team standing wins, and the islands are rebuilt for the next round.',
+      'When Blockcraft updates while you are playing online, you now stay in your world and keep playing while it reconnects behind the scenes, instead of waiting on a loading screen.',
+      'Jets no longer outrun the world: land is built ahead of where you are flying, in the order you will reach it.',
+      'Fixed: with Render Distance set to 2, a world never finished loading.',
+    ],
+  },
+  {
+    // a small update: it keeps the Arsenal picture
     version: '1.12.7', name: 'Rotor Wash', date: '2026-12-08',
     splashes: ['Bang!', 'Reload!', 'Nine guns!', 'Steady aim!', 'Fox two!', 'Lock on!', 'Turret online!', 'Tracers!', 'Incoming!', 'Launch!', 'Duck and cover!', 'Keep your stuff!', 'Eyes front!', 'Left click!', 'Hit!', 'Golden hour!', 'Crystal clear!', 'Get to the chopper!', 'Hover!'],
     scene: AIRBASE,

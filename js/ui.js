@@ -20,6 +20,7 @@ import { sfx, setVolume, initAudio } from './audio.js';
 import { BIOME_NAMES } from './world.js';
 import { DIM_BIOME_NAMES } from './dims.js';
 import { openRewind } from './rewind.js';
+import { openBedwarsMenu, startBedwars, bwCanStart, isBW } from './bedwars.js';
 
 const $ = (id) => document.getElementById(id);
 const h = (tag, cls, text) => {
@@ -138,6 +139,8 @@ export class UI {
     on('b-news-back', () => this.back());
     on('b-single', () => this.openScreen('worlds'));
     on('b-multi', () => this.openScreen('mp'));
+    on('b-bedwars', () => openBedwarsMenu());
+    on('b-pause-bw', () => { const why = startBedwars(); if (why) this.toast(why, 6); else this.closeAll(); });
     on('b-mp-back', () => this.back());
     on('b-join', () => this.playOnline());
     $('mp-code-form').addEventListener('submit', (e) => { e.preventDefault(); initAudio(); sfx('click'); this.joinCode(); });
@@ -1025,7 +1028,8 @@ export class UI {
     const online = !!(meta && meta.online);
     $('mp-box').hidden = !online;
     $('b-quit').textContent = online ? 'Leave World' : 'Save and Quit to Title';
-    $('b-pause-rewind').hidden = !!(meta && meta.remote);   // (the rewind points are kept by whoever runs the world)
+    $('b-pause-rewind').hidden = !!(meta && meta.remote) || isBW();   // (no rewinding a Bed Wars game)
+    $('b-pause-bw').hidden = !bwCanStart();   // (the rewind points are kept by whoever runs the world)
     // (Keep Inventory is set by whoever runs the world; anyone else sees whether it is on)
     $('b-pause-keepinv').textContent = 'Keep Inventory: ' + (G.keepInv ? 'On' : 'Off') + (meta && meta.remote ? ' (set by the host)' : '');
     $('b-pause-keepinv').disabled = !!(meta && meta.remote);

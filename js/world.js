@@ -384,6 +384,7 @@ export class World {
 
   // ------------------------------------------------------------ generation
   generate(cx, cz) {
+    if (this.empty) return this.finishChunk(new Chunk(cx, cz));   // (nothing but sky: Bed Wars, bedwars.js)
     if (this.dim !== 'overworld') return this.generateOther(cx, cz);
     const chunk = new Chunk(cx, cz);
     const blocks = chunk.blocks;

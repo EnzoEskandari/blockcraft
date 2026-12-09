@@ -468,6 +468,7 @@ Entities.prototype.pickPassive = function (biome) {
 // Land people have already been to gets no new animals, so herds wander in from beyond what is in sight:
 // up to three each day, by day, on open grassland near a player, while there are not many about
 Entities.prototype.tickHerds = function () {
+  if (G.world && G.world.empty) return;
   const w = G.world;
   if (!w || w.dim !== 'overworld' || !(G.daylight > 0.8)) return;
   this.herdCd = (this.herdCd || 20) - 1;
