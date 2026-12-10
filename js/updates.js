@@ -127,6 +127,22 @@ const AIRBASE = {
 export const UPDATES = [
   {
     // a small update: it keeps the Arsenal picture
+    version: '1.12.9', name: 'Bed Wars, Properly', date: '2026-12-09',
+    splashes: ['Protect the bed!', 'Bridge it!', 'Final kill!', 'Diamonds!', 'Iron Forge!', 'Sharpened Swords!', 'It\'s a trap!', 'Emeralds in the middle!', 'Rush!', 'No guns!', 'Get to the chopper!', 'Fox two!'],
+    scene: AIRBASE,
+    notes: [
+      'Bed Wars is remade to work like Hypixel\'s. Each team\'s island now has its bed at the front, a forge at the back that makes iron and gold, an Item Shop and a Team Upgrades shop. Four islands between the bases make diamonds, and two in the middle make emeralds.',
+      'The Item Shop has Hypixel\'s items and prices, in tabs: Blocks, Melee, Armour, Tools, Ranged, Potions and Utility. That includes permanent chainmail, iron and diamond armour, pickaxes and axes that go up a tier each time, a knockback stick, bows, Speed and Jump potions, TNT that lights itself, ender pearls and water buckets. No more guns.',
+      'Team Upgrades cost diamonds: Sharpened Swords, Reinforced Armour, Maniac Miner, four Forge levels (the third adds emeralds at your forge), Heal Pool, Cushioned Boots, and up to three traps that go off when an enemy walks onto your island.',
+      'When you die you lose what you were carrying: no more items left lying around. Your iron, gold, diamonds and emeralds go to whoever killed you, even if they knocked you off the edge. You come back with a wooden sword, your armour, and your tools one tier lower.',
+      'The diamond and emerald generators speed up as the game goes on, and after 30 minutes every bed is destroyed. The top-right corner counts down to the next one.',
+      'Prices follow how big the teams are: teams of one or two pay Hypixel\'s Solo and Doubles prices, bigger teams its 4v4v4v4 ones.',
+      'Blast-proof glass and end stone stand up to TNT, and nothing can be built on the generators or the shopkeepers.',
+      'Fixed: Bed Wars got laggy as a game went on. Each generator now keeps one growing pile instead of hundreds of separate ingots.',
+    ],
+  },
+  {
+    // a small update: it keeps the Arsenal picture
     version: '1.12.8', name: 'Bed Wars', date: '2026-12-08',
     splashes: ['Bang!', 'Reload!', 'Nine guns!', 'Steady aim!', 'Fox two!', 'Lock on!', 'Turret online!', 'Tracers!', 'Incoming!', 'Launch!', 'Duck and cover!', 'Keep your stuff!', 'Get to the chopper!', 'Hover!', 'Protect the bed!', 'Bridge it!', 'Final kill!'],
     scene: AIRBASE,

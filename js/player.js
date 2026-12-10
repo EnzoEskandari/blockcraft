@@ -19,7 +19,7 @@ import { useEgg } from './eggs.js';
 import { GUNS, fireGun } from './guns.js';
 import { planeFrame } from './planes.js';
 import { openTurret, placeTurret } from './turret.js';
-import { bwDied, bwCanBreak } from './bedwars.js';
+import { bwDied, bwDeath, bwCanBreak, bwCanPlace, bwUseMob, bwDrink, isBW } from './bedwars.js';
 import { openCmdBlock, triggerCmd } from './cmdblocks.js';
 import { openSilo, placeSilo, markTarget } from './silo.js';
 
@@ -883,7 +883,7 @@ export class Player {
     if (def.hardness < 0 && !this.creative) return;
     if (t.id === B.bedrock && !this.creative) return;
     if (!bwCanBreak(t.x, t.y, t.z, t.id)) return;   // (Bed Wars: only placed blocks, and other teams' beds)
-    const drop = !this.creative;
+    const drop = !this.creative && !isBW();   // (in Bed Wars, broken blocks are just gone)
     G.game.removeBlock(t.x, t.y, t.z, drop, true);
     swingHand();
     if (!this.creative) {
@@ -969,6 +969,8 @@ export class Player {
     // a Targeting System marks where a silo's missile should land
     if (held && held.id === ID.targeting_system) { markTarget(this); swingHand(); return true; }
     if (mob && mob.def.mount && !mob.dead) return useMount(this, mob);
+    if (mob && !mob.dead && bwUseMob(mob)) return true;   // (a Bed Wars shopkeeper)
+    if (held && held.id === ID.potion && bwDrink(this, held)) return true;
     // a boat is set down on water (or on the ground) where you point
     const turret = held && (held.id === ID.turret || held.id === ID.missile_turret || held.id === ID.missile_silo) ? ITEMS[held.id].key : null;
     if (held && (held.id === ID.boat || turret || CARS[ITEMS[held.id].key]) && !mob) {
@@ -1188,6 +1190,7 @@ export class Player {
     }
     if (!BLOCKS[t.id].replaceable || t.id === held.id) { x += t.nx; y += t.ny; z += t.nz; }
     if (y < 0 || y >= 127) return false;
+    if (!bwCanPlace(x, y, z)) return false;
     const cur = w.getBlock(x, y, z);
     // (or into the block where a matching half already sits, from the side)
     if (def.slab && cur === held.id) return this.finishPlace(def, x, y, z, B[def.slab], 0);
@@ -1278,6 +1281,7 @@ export class Player {
       }
     }
     G.game.placeBlock(x, y, z, id, meta);
+    if (id === B.tnt && isBW()) { G.game.removeBlock(x, y, z, false); G.entities.primeTNT(x, y, z); }   // (Bed Wars TNT lights itself)
     blockSound(def.sound, 'place', { x: x + 0.5, y: y + 0.5, z: z + 0.5 });
     swingHand();
     if (!this.creative) { this.inv.consumeHeld(); G.ui.invChanged(); }
@@ -1504,7 +1508,7 @@ export class Player {
     this.mining = null;
     this.eating = null;
     // (with Keep Inventory on, nothing is dropped: you come back with all of it, and your experience)
-    if (!this.creative && !G.keepInv) {
+    if (bwDeath(this)) { /* Bed Wars: nothing is dropped (see bedwars.js) */ } else if (!this.creative && !G.keepInv) {
       const all = [...this.inv.slots, ...this.armor, ...this.off];
       for (const s of all) {
         // (anything with the Curse of Vanishing is gone for good)

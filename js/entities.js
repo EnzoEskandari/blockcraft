@@ -539,7 +539,7 @@ function robed(skin, robe, accent, face, { arms = 'crossed', extras = [] } = {})
 
 Object.assign(MODELS, {
   villager: (prof) => {
-    const [robe, acc] = PROF_COLORS[prof] || (String(prof).startsWith('shop_') ? SHOP_COLORS[+String(prof).slice(5)] || PROF_COLORS.nitwit : PROF_COLORS.nitwit);
+    const [robe, acc] = PROF_COLORS[prof] || (String(prof).startsWith('shop_') ? SHOP_COLORS[+String(prof).slice(5) % 4] || PROF_COLORS.nitwit : PROF_COLORS.nitwit);
     const extras = prof === 'farmer' ? [{ name: 'hat', parent: 'head', size: [12, 1, 12], pos: [0, 10.5, 0], color: [214, 190, 90] }] : [];
     return robed(V_SKIN, robe, acc, longFace([60, 130, 60], [74, 52, 40]), { extras });
   },
@@ -2213,12 +2213,13 @@ export function explode(x, y, z, power) {
     const X = bx + dx, Y = by + dy, Z = bz + dz;
     const id = w.getBlock(X, Y, Z);
     if (!id || id === B.water || id === B.bedrock || id === B.obsidian || BLOCKS[id].blastProof || BLOCKS[id].hardness < 0) continue;   // (nor portals and their frames)
+    if (G.bwKeep && G.bwKeep(X, Y, Z, id)) continue;   // (Bed Wars: the islands, beds, glass and end stone)
     removed.push([X, Y, Z, id]);
   }
   for (const [X, Y, Z, id] of removed) {
     if (w.getBlock(X, Y, Z) !== id) continue;
     if (id === B.tnt) { G.game.removeBlock(X, Y, Z, false); E.tnts.push(new PrimedTNT(X + 0.5, Y, Z + 0.5, 0.4 + rand() * 1.0)); continue; }
-    G.game.removeBlock(X, Y, Z, rand() < 0.3);
+    G.game.removeBlock(X, Y, Z, !G.bwKeep && rand() < 0.3);
   }
   explosionDamage(x, y, z, r);
 }

@@ -20,7 +20,7 @@ import { sfx, setVolume, initAudio } from './audio.js';
 import { BIOME_NAMES } from './world.js';
 import { DIM_BIOME_NAMES } from './dims.js';
 import { openRewind } from './rewind.js';
-import { openBedwarsMenu, startBedwars, bwCanStart, isBW } from './bedwars.js';
+import { openBedwarsMenu, startBedwars, bwCanStart, isBW, bwItemName } from './bedwars.js';
 
 const $ = (id) => document.getElementById(id);
 const h = (tag, cls, text) => {
@@ -2502,7 +2502,7 @@ export class UI {
   fillTooltip(t, s) {
     const it = ITEMS[s.id];
     t.textContent = '';
-    const name = h('div', isEnchanted(s) ? 'tip-name ench' : 'tip-name', itemName(s.id));
+    const name = h('div', isEnchanted(s) ? 'tip-name ench' : 'tip-name', bwItemName(s) || itemName(s.id));
     t.appendChild(name);
     for (const [k, l] of enchList(s)) t.appendChild(h('div', ENCH[k].curse ? 'tip-ench curse' : 'tip-ench', enchLine(k, l)));
     if (it && it.durability) t.appendChild(h('div', 'tip-line', `Durability: ${it.durability - (s.dmg || 0)} / ${it.durability}`));
@@ -2528,7 +2528,7 @@ export class UI {
       return `Bundle ${bundleFill(s)}/${BUNDLE_SIZE}: ` + inside.slice(0, 3).map((x) => `${itemName(x.id)} ×${x.count}`).join(', ') + (inside.length > 3 ? ` and ${inside.length - 3} more` : '');
     }
     const list = enchList(s);
-    return itemName(s.id) + (list.length ? ' (' + list.map(([k, l]) => enchLine(k, l)).join(', ') + ')' : '');
+    return (bwItemName(s) || itemName(s.id)) + (list.length ? ' (' + list.map(([k, l]) => enchLine(k, l)).join(', ') + ')' : '');
   }
 
   hideTooltip() { $('tooltip').hidden = true; }

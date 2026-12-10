@@ -12,7 +12,7 @@ import { takeTurretList, spawnTurret, rememberPlayer } from './turret.js';
 import { setCmd, takeCmd, triggerCmd, applyToMe } from './cmdblocks.js';
 import { siloMsg, spawnSilo } from './silo.js';
 import { craterMsg } from './warheads.js';
-import { playerOut, buildMap } from './bedwars.js';
+import { playerOut, buildMap, bwHostMsg, bwGuestMsg } from './bedwars.js';
 import { decideTie } from './leads.js';
 import { hatch } from './eggs.js';
 import { BLOCKS, B, ITEMS } from './blocks.js';
@@ -240,7 +240,7 @@ export class Avatar {
 }
 
 // What this page knows how to do (the server's MIN_PAGE)
-export const CAPS = 17;   // (17 knows Bed Wars, 16 helicopters)
+export const CAPS = 18;   // (18 knows Bed Wars' shops and upgrades, 17 Bed Wars, 16 helicopters)
 // ---------------------------------------------------------------- session
 export class Net {
   constructor(role, name) {
@@ -605,7 +605,7 @@ export class Net {
       p.vel.x += (dx / n) * 6; p.vel.z += (dz / n) * 6; p.vel.y = Math.max(p.vel.y, 5.5);
       return;
     }
-    p.lastAttacker = by;
+    p.lastAttacker = by; p.lastHitAt = G.clock;
     p.hurt(+d.d || 0, d.x, d.z, 'player');
     if (d.f > 0) p.addEffect('burn', Math.min(8, +d.f));   // Fire Aspect
   }
@@ -740,6 +740,7 @@ export class Net {
         break;
       }
       case 'bwout': if (a && a.name) playerOut(a.name); break;   // (a guest is out of Bed Wars)
+      case 'bwx': if (a && a.name && !a.hidden) bwHostMsg(d, a); break;   // (Bed Wars: upgrades bought, a killer's take)
       case 'tie': decideTie(from, d.x | 0, d.y | 0, d.z | 0); break;   // (a guest at a fence post with their leads)
       case 'egg': {
         // (a guest used a spawn egg, near where they are, in a world in Creative)
@@ -941,6 +942,7 @@ export class Net {
       case 'kinv': G.game.setKeepInv(!!d.v, true); break;
       case 'bw': if (w && d.s && typeof d.s === 'object') w.flags.bw = d.s; break;   // (Bed Wars: the game as it stands)
       case 'bwreset': if (w) buildMap(w, false); break;
+      case 'bwx': if (w) bwGuestMsg(d); break;
       case 'ar': { const a = d.a; G.entities.spawnArrow(a[0], a[1], a[2], a[3], a[4], a[5], 'fx', { effect: a[6] ? 'slow' : null, bullet: a[7] ? 'bullet' : null, tracer: a[7] === 2 }); break; }
       case 'vfx': if (G.onVfx) G.onVfx(d.t, d.a); break;
       case 'th': { const a = d.a; G.entities.spawnPotion(a[0], a[1], a[2], a[3], a[4], a[5], a[6], true); break; }

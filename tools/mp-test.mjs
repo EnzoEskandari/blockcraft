@@ -4,7 +4,7 @@
 // It starts its own copy of the server on a spare port with a throwaway data folder and made-up accounts (nothing
 // touches the real server or anyone's account), opens two headless Chromes, and plays a short session between them:
 // joining, blocks both ways, chat, creatures, a helicopter, a turret, a crater, Keep Inventory and freezing, the
-// player running the world leaving, the server restarting under them (an update), and a round of Bed Wars. Each check prints ok or FAIL;
+// player running the world leaving, the server restarting under them (an update), and a round of Bed Wars (the shops, upgrades, the generators' piles, a killer's take). Each check prints ok or FAIL;
 // it exits with 1 if any failed. Add a check here for every new thing players share.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, existsSync, rmSync } from 'node:fs';
@@ -157,23 +157,37 @@ async function main() {
     // ---------------- Bed Wars
     await guest.run(`G.game.quitToTitle(); return true;`);
     const bw = await host.run(`const w = await G.game.createOnline('Bed Wars', '', 'survival', 'bedwars'); await G.game.joinWorld(w.id, () => {}); await until(() => G.state === 'playing', 90000);
-      return { id: w.id, empty: !!G.world.empty, mid: G.world.getBlock(0, 64, 0) === B.emerald_block, kind: G.worldMeta.kind };`, 150000);
+      return { id: w.id, empty: !!G.world.empty, mid: G.world.getBlock(3, 64, 3) === B.emerald_block, kind: G.worldMeta.kind };`, 150000);
     check('a Bed Wars world is empty sky with the islands in it', bw.empty && bw.mid && bw.kind === 'bedwars');
     await guest.run(`await G.game.joinWorld(${JSON.stringify(bw.id)}, () => {}); await until(() => G.state === 'playing', 120000); return true;`, 180000);
-    check('the guest joins the Bed Wars world and sees the islands', await guest.run(`return await until(() => G.world.empty && G.world.getBlock(0, 64, 0) === B.emerald_block && [...G.net.players.values()].some((a) => a.name === 'hosttest'), 30000);`));
+    check('the guest joins the Bed Wars world and sees the islands', await guest.run(`return await until(() => G.world.empty && G.world.getBlock(3, 64, 3) === B.emerald_block && [...G.net.players.values()].some((a) => a.name === 'hosttest'), 30000);`));
     const why = await host.run(`await until(() => [...G.net.players.values()].some((a) => a.ready), 30000); const BW = await import('/js/bedwars.js'); return BW.startBedwars();`);
     check('the host starts a game', why === '', why);
     const teams = await host.run(`const s = G.world.flags.bw; return s.team;`);
     const gs = await guest.run(`await until(() => G.world.flags.bw.phase === 'play', 20000); await sleep(1500); const BW = await import('/js/bedwars.js'); const s = G.world.flags.bw, t = s.team['guesttest'];
-      const sp = BW.TEAMS[t].spawn; return { t, near: Math.hypot(G.player.pos.x - sp[0], G.player.pos.z - sp[2]) < 3, survival: !G.player.creative && !G.player.spectator, empty: G.player.inv.slots.every((x) => !x) };`);
-    check('each player is put on their own team\'s island with nothing', teams && teams.hosttest !== teams.guesttest && gs.near && gs.survival && gs.empty, JSON.stringify(gs));
-    check('iron comes out of the spawners', await host.run(`return await until(() => G.entities.items.some((it) => it.id === ID.iron_ingot), 20000);`));
-    // the shop: the guest buys wool with iron
+      const sp = BW.TEAMS[t].spawn; return { t, near: Math.hypot(G.player.pos.x - sp[0], G.player.pos.z - sp[2]) < 3, survival: !G.player.creative && !G.player.spectator, empty: G.player.inv.slots.filter(Boolean).every((x) => x.id === ID.wooden_sword) };`);
+    check('each player is put on their own team\'s island with just a sword', teams && teams.hosttest !== teams.guesttest && gs.near && gs.survival && gs.empty, JSON.stringify(gs));
+    check('each team has an item shop and an upgrades shop', await guest.run(`const t = G.world.flags.bw.team['guesttest']; return await until(() => G.entities.mobs.some((m) => m.prof === 'shop_' + t) && G.entities.mobs.some((m) => m.prof === 'shop_' + (4 + t)), 20000);`));
+    check('each player starts with a wooden sword and leather armour', await guest.run(`const p = G.player; return p.inv.count(ID.wooden_sword) === 1 && p.armor[0] && p.armor[0].id === ID.leather_helmet;`));
+    // the generators keep one pile each (in 1.12.8 every ingot was its own item, hundreds of them: the lag)
+    const piles = await host.run(`await sleep(12000); const BW = await import('/js/bedwars.js'); BW.mapBlocks(); const g = BW.TEAMS[G.world.flags.bw.team['hosttest']].gen;
+      const near = G.entities.items.filter((it) => !it.removed && it.id === ID.iron_ingot && Math.abs(it.pos.x - g[0] - 0.5) < 3 && Math.abs(it.pos.z - g[2] - 0.5) < 3);
+      return { n: near.length, count: near.reduce((s, it) => s + it.count, 0), all: G.entities.items.length };`);
+    check('a forge keeps its iron in one pile', piles.n === 1 && piles.count > 3 && piles.all <= 8, JSON.stringify(piles));
+    // the shop: the guest buys wool with iron, by tapping it in the shop
     const bought = await guest.run(`const BW = await import('/js/bedwars.js'); const t = G.world.flags.bw.team['guesttest'];
-      await until(() => G.entities.mobs.some((m) => m.prof === 'shop_' + t), 20000);
       const k = G.entities.mobs.find((m) => m.prof === 'shop_' + t); const p = G.player; p.inv.add(ID.iron_ingot, 8);
-      const tr = k.trades[0]; G.ui.doTrade(k, tr, false); return p.inv.count(ID[BW.TEAMS[t].wool]);`);
-    check('the shop sells team wool for iron', bought === 16, bought);
+      BW.bwUseMob(k); if (G.screen !== 'bwshop') return 'no shop';
+      const b = [...document.querySelectorAll('#s-bwshop button')].find((x) => x.textContent.startsWith('Wool ×16')); if (!b) return 'no wool'; b.click();
+      const r = { wool: p.inv.count(ID[BW.TEAMS[t].wool]), iron: p.inv.count(ID.iron_ingot) }; G.ui.back(); return r;`);
+    check('the item shop sells 16 wool for 4 iron', bought && bought.wool === 16 && bought.iron === 4, JSON.stringify(bought));
+    // a team upgrade, bought by the guest with diamonds, reaches the world's runner and goes on the guest's sword
+    const up = await guest.run(`const BW = await import('/js/bedwars.js'); const t = G.world.flags.bw.team['guesttest'];
+      const k = G.entities.mobs.find((m) => m.prof === 'shop_' + (4 + t)); const p = G.player; p.inv.add(ID.diamond, 4);
+      BW.bwUseMob(k); const b = [...document.querySelectorAll('#s-bwshop button')].find((x) => x.textContent.startsWith('Sharpened Swords')); if (!b) return 'no upgrade'; b.click(); G.ui.back();
+      await until(() => p.inv.slots.some((s) => s && s.id === ID.wooden_sword && s.e && s.e.sharpness === 1), 15000);
+      return { dia: p.inv.count(ID.diamond), sharp: p.inv.slots.some((s) => s && s.id === ID.wooden_sword && s.e && s.e.sharpness === 1), t };`);
+    check('a team upgrade bought with diamonds goes on the team\'s swords', up && up.dia === 0 && up.sharp && await host.run(`return await until(() => (G.world.flags.bw.teams[${up && up.t}].up || {}).sharp === 1, 15000);`), JSON.stringify(up));
     // beds: your own can't be broken; the other team's can, and everyone is told
     const beds = await guest.run(`const BW = await import('/js/bedwars.js'); BW.mapBlocks(); const s = G.world.flags.bw, mine = s.team['guesttest'], theirs = s.team['hosttest'];
       const [a] = BW.TEAMS[mine].bedAt, [b] = BW.TEAMS[theirs].bedAt;
@@ -183,10 +197,16 @@ async function main() {
     check('your own bed and the islands can\'t be broken', beds.ownOk === false && beds.mapOk === false);
     check('breaking the other team\'s bed is seen by everyone', await host.run(`return await until(() => G.world.flags.bw.teams[${beds.theirs}].bed === false, 20000);`)
       && await guest.run(`return await until(() => G.world.flags.bw.teams[${beds.theirs}].bed === false, 20000);`));
-    // the guest dies with a bed: back on their island in five seconds
-    const back = await guest.run(`const p = G.player; p.hurt(1000, null, null, 'test'); await until(() => p.dead, 5000); const ok = await until(() => !p.dead, 15000);
-      const BW = await import('/js/bedwars.js'); const sp = BW.TEAMS[G.world.flags.bw.team['guesttest']].spawn; return ok && Math.hypot(p.pos.x - sp[0], p.pos.z - sp[2]) < 3;`);
-    check('with a bed, you come back on your island', back);
+    // the guest dies with a bed (killed by the host): back on their island in five seconds with only their kit; the gold
+    // they carried goes to the host, and nothing is left lying about
+    const hostGold = await host.run(`return G.player.inv.count(ID.gold_ingot);`);
+    const back = await guest.run(`const p = G.player; p.inv.add(ID.gold_ingot, 7); p.lastAttacker = 'hosttest'; p.lastHitAt = G.clock; p.hurt(1000, null, null, 'player'); await until(() => p.dead, 5000);
+      const ok = await until(() => !p.dead, 15000); await sleep(500);
+      const BW = await import('/js/bedwars.js'); const sp = BW.TEAMS[G.world.flags.bw.team['guesttest']].spawn;
+      return { ok, home: Math.hypot(p.pos.x - sp[0], p.pos.z - sp[2]) < 3, gold: p.inv.count(ID.gold_ingot), wool: p.inv.count(ID[BW.TEAMS[G.world.flags.bw.team['guesttest']].wool]), sword: p.inv.count(ID.wooden_sword) };`);
+    check('with a bed, you come back on your island with just your kit', back.ok && back.home && back.gold === 0 && back.wool === 0 && back.sword === 1, JSON.stringify(back));
+    check('what you carried goes to whoever killed you', await host.run(`return await until(() => G.player.inv.count(ID.gold_ingot) >= ${hostGold} + 7, 15000);`)
+      && await host.run(`return !G.entities.items.some((it) => !it.removed && (it.id === ID.gold_ingot && it.count === 7 || it.id === ID.wooden_sword));`));
     // the host, without a bed, is out: the guest's team wins, and the islands come back for the next round
     await host.run(`G.player.hurt(1000, null, null, 'test'); return true;`);
     check('without a bed you are out, and the other team wins', await guest.run(`return await until(() => G.world.flags.bw.phase === 'over' && G.world.flags.bw.winner === G.world.flags.bw.team['guesttest'], 20000);`));
