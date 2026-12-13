@@ -124,12 +124,33 @@ const AIRBASE = {
   },
 };
 
+// 1.13: high on the Lullaby Hills in the Sift, under the teal of the Flow Tide: pale trees with glowing crowns
+// below, a pool of ichor in the valley, blubs about the hilltop, and a doorway home framed in reinforced deepslate.
+const SIFT_HILLS = {
+  seed: 2024, dim: 'sift', at: [-72, 30], view: [0, 2, 3.4], pitch: -0.2, time: 0.1, rad: 4,
+  build(put, sign, ground, model) {
+    // a little level ground on the top, of the hill's own sculk
+    for (let dz = -8; dz <= 5; dz++) for (let dx = -5; dx <= 9; dx++) {
+      if (dx * dx * 0.6 + dz * dz > 52) continue;
+      const g = ground(dx, dz);
+      for (let y = Math.min(g, 0); y < 0; y++) put(dx, y, dz, 'sift_sculk');
+      put(dx, 0, dz, 'sift_sculk');
+      for (let y = 1; y <= 8; y++) put(dx, y, dz, null);
+      if ((dx * 7 + dz * 3) % 4 === 0 && dx * dx + dz * dz > 5) put(dx, 1, dz, 'sift_sprouts');
+    }
+    // the doorway back to the overworld
+    for (let a = 4; a <= 7; a++) for (let h = 0; h <= 4; h++) put(a, h + 1, -6, a === 4 || a === 7 || h === 0 || h === 4 ? 'reinforced_deepslate' : 'sift_portal');
+    put(-3, 1, -3, 'sign', 1); sign(-3, 1, -3, ['Blockcraft 1.13', 'The Deep Dark', '& the Sift', 'Shh...']);
+    for (const [x, z, yaw, look] of [[1, -4, 0.4, 1], [-2, -5, -0.5, 0], [3, -3, 0.9, 1], [-1, 3, 3.6, 0], [-4, 0, 2, 1]]) model('blub', x, 1, z, yaw, look);
+  },
+};
+
 export const UPDATES = [
   {
-    // a small update: it keeps the Arsenal picture
-    version: '1.12.10', name: 'The Deep Dark & the Sift', date: '2026-12-12',
-    splashes: ['Shh!', 'Sneak!', 'It can hear you!', 'Sculk!', 'Echo shards!', 'The Warden!', 'Blub!', 'Squishy!', 'The tide is turning!', 'Otherworldly!', 'Ichor!', 'Get to the chopper!'],
-    scene: AIRBASE,
+    // a big update: a new picture, high in the Sift
+    version: '1.13', name: 'The Deep Dark & the Sift', date: '2026-12-12',
+    splashes: ['Shh!', 'Sneak!', 'It can hear you!', 'Sculk!', 'Echo shards!', 'The Warden!', 'Blub!', 'Squishy!', 'The tide is turning!', 'Otherworldly!', 'Ichor!', 'A fourth dimension!', 'Don\'t wake it!', 'Flow Tide!'],
+    scene: SIFT_HILLS,
     notes: [
       'The Deep Dark: deep down in the deepslate, in land nobody has explored yet, whole cave systems are overgrown with sculk. Sculk sensors click when they hear you walk, break a block or put one down. Sneaking makes no sound.',
       'Sculk shriekers scream when you make a noise near them, and bring on Darkness: the world fades nearly black and back for a few seconds. Set them off four times and the Warden climbs out of the ground.',

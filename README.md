@@ -67,7 +67,7 @@ How it works:
 - **Inventory doll** (`js/doll.js`): the player model drawn into a render target by the game's renderer, read back into a canvas in the panel, only while the inventory is open.
 - **Depth on flat tiles** (`DEPTH` / `addDepth` in `js/textures.js`): after a tile is painted, some are made lighter or darker in places from a random stream of their own, never recoloured. Only obsidian keeps the `GLOSS` glints. The dragon egg is a model (`boxes`) with a `pick` box, and the block outline uses `pickBox`.
 
-## 1.12.10: the Deep Dark and the Sift
+## 1.13: the Deep Dark and the Sift (a major update; its title scene is SIFT_HILLS)
 
 Block ids 247 to 255 are the last a block can have (chunks keep one byte per block): `sculk`, `sculk_sensor`, `sculk_shrieker`, `reinforced_deepslate`, `sift_portal`, `sift_sculk`, `sift_leaves`, `sift_sprouts` and `ichor`. A new block from now on needs either a free id from a removed block (there are none) or chunks with two bytes per block. Item 463 is `echo_shard`; spawn eggs 464 (Warden) and 465 (Blub).
 
