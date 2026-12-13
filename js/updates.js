@@ -147,6 +147,21 @@ const SIFT_HILLS = {
 
 export const UPDATES = [
   {
+    // a small update: it keeps the Sift picture
+    version: '1.13.1', name: 'Great Cities', date: '2026-12-13',
+    splashes: ['Shh!', 'Sneak!', 'It can hear you!', 'Sculk!', 'Echo shards!', 'The Warden!', 'Blub!', 'Squishy!', 'The tide is turning!', 'Otherworldly!', 'Ichor!', 'Way bigger!', 'A city in the dark!'],
+    scene: SIFT_HILLS,
+    notes: [
+      'The Deep Dark is now what it should be: great open caverns deep under the deepslate, up to 40 blocks high, with stone pillars from floor to roof and sculk carpeting everything.',
+      'Ancient Cities are far bigger: nearly two hundred blocks across at the bottom of their own vast cavern, with dark brick streets, a ring road, dozens of ruined houses with grey carpets, tall towers, an old wall round the city, and basalt pillars holding up the roof.',
+      'At the heart of each city stands a huge monument, the head and shoulders of a stone giant with ears sweeping up from its head. Its face is a giant frame of reinforced deepslate, 19 blocks wide and 16 high: use an echo shard on it to open the way to the Sift.',
+      'Using the frame without an echo shard now tells you what it is and what opens it.',
+      'Nothing spawns in the Deep Dark any more, as in Minecraft: the only thing that comes is the Warden.',
+      'Deep underground, where no daylight reaches, the fog now fades to black instead of the colour of the sky.',
+      'Like every update, this leaves the land you have explored as it was: the new caverns and cities are in land nobody has been to yet.',
+    ],
+  },
+  {
     // a big update: a new picture, high in the Sift
     version: '1.13', name: 'The Deep Dark & the Sift', date: '2026-12-12',
     splashes: ['Shh!', 'Sneak!', 'It can hear you!', 'Sculk!', 'Echo shards!', 'The Warden!', 'Blub!', 'Squishy!', 'The tide is turning!', 'Otherworldly!', 'Ichor!', 'A fourth dimension!', 'Don\'t wake it!', 'Flow Tide!'],

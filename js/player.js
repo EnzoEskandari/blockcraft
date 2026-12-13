@@ -1005,6 +1005,7 @@ export class Player {
       if (BLOCKS[id].sign) { G.ui.openScreen('sign', { x: t.x, y: t.y, z: t.z }); return true; }
       // a command block: set it up in Creative, set it off otherwise
       if (id === B.command_block) { if (this.creative) openCmdBlock(t.x, t.y, t.z); else { triggerCmd(t.x, t.y, t.z, 'click'); swingHand(); } return true; }
+      if (id === B.reinforced_deepslate && !(held && held.id === ID.echo_shard)) this.hint('This frame is a doorway to the Sift. Hold an echo shard (they are in Ancient City chests) and use it on the inside of the frame');
       if (id === B.crafting_table) { G.ui.openScreen('crafting'); return true; }
       if (id === B.enchanting_table) { G.ui.openScreen('enchant', { x: t.x, y: t.y, z: t.z }); return true; }
       if (id === B.anvil) { G.ui.openScreen('anvil', {}); return true; }

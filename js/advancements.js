@@ -240,7 +240,10 @@ export class Advancements {
     // down in the Deep Dark, and in an Ancient City
     if (G.dim === 'overworld' && p.pos.y <= DARK_TOP + 2 && inDeepDark(w, p.pos.x, p.pos.y, p.pos.z)) {
       this.grant('deep_dark');
-      if (!p.adv.has('ancient_city')) for (const s of structuresNear(w, p.pos.x, p.pos.z, 40, 'ancient_city')) if (Math.hypot(p.pos.x - s.plan.x, p.pos.z - s.plan.z) < 26) this.grant('ancient_city');
+      if (!p.adv.has('ancient_city')) {
+        for (const s of structuresNear(w, p.pos.x, p.pos.z, 40, 'ancient_city')) if (Math.hypot(p.pos.x - s.plan.x, p.pos.z - s.plan.z) < 26) this.grant('ancient_city');
+        for (const s of structuresNear(w, p.pos.x, p.pos.z, 100, 'great_city')) if (Math.hypot(p.pos.x - s.plan.x, p.pos.z - s.plan.z) < 90) this.grant('ancient_city');
+      }
     }
     if (G.dim === 'sift' && !p.adv.has('blub') && G.entities && G.entities.mobs.some((m) => m.type === 'blub' && Math.hypot(m.pos.x - p.pos.x, m.pos.y - p.pos.y, m.pos.z - p.pos.z) < 6)) this.grant('blub');
     if (G.dim === 'end' && w.flags && w.flags.dragonKilled && this.dragonSeen) this.grant('dragon');

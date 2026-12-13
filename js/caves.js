@@ -265,36 +265,71 @@ export function deepDark(world, x, z) {
   const t = (darkNoise(world, x, z) - DARK_AT) / 0.1;
   return t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
 }
-// Is (x, y, z) down in the Deep Dark?
-export const inDeepDark = (world, x, y, z) => y <= DARK_TOP + 2 && y >= DARK_BOTTOM - 2 && deepDark(world, Math.floor(x), Math.floor(z)) > 0.3;
+// Is (x, y, z) down in the Deep Dark? (from generator 7 its caverns reach higher)
+export const DARK_GEN2 = 7;
+export const DARK_TOP2 = 52;
+export const inDeepDark = (world, x, y, z) => y >= DARK_BOTTOM - 2 && y <= (world.genAt(Math.floor(x) >> 4, Math.floor(z) >> 4) >= DARK_GEN2 ? DARK_TOP2 : DARK_TOP + 2) && deepDark(world, Math.floor(x), Math.floor(z)) > 0.3;
 
 const SCULKABLE = new Set([B.stone, B.deepslate, B.tuff, B.granite, B.diorite, B.andesite, B.cobbled_deepslate, B.gravel, B.dirt]);
-export function sculkPass(world, chunk) {
+// (rich: generator 7's Deep Dark, carpeted much more thickly and up to the roofs of its great caverns)
+export function sculkPass(world, chunk, rich = false) {
   const blocks = chunk.blocks, x0 = chunk.cx * CS, z0 = chunk.cz * CS, seed = world.seed;
+  const top = rich ? DARK_TOP2 : DARK_TOP, pFloor = rich ? 0.97 : 0.92, pWall = rich ? 0.72 : 0.5, pSensor = rich ? 0.02 : 0.016, pShriek = rich ? 0.028 : 0.024;
   for (let lz = 0; lz < CS; lz++) for (let lx = 0; lx < CS; lx++) {
     const x = x0 + lx, z = z0 + lz;
     const f = deepDark(world, x, z);
     if (f <= 0) continue;
-    for (let y = DARK_BOTTOM; y <= DARK_TOP; y++) {
+    for (let y = DARK_BOTTOM; y <= top; y++) {
       const i = (y << 8) | (lz << 4) | lx;
       if (!SCULKABLE.has(blocks[i])) continue;
       const up = blocks[i + 256], down = blocks[i - 256];
       const r = hash3(seed ^ 0x5c01c, x, y, z);
       if (up === 0) {
         // a floor: mostly sculk, and now and then a sensor or a shrieker growing out of it
-        if (r >= 0.92 * f) continue;
+        if (r >= pFloor * f) continue;
         blocks[i] = B.sculk;
         if (blocks[i + 512] !== 0) continue;
         const r2 = hash3(seed ^ 0x5e45, x, y, z);
-        if (r2 < 0.016 * f) blocks[i + 256] = B.sculk_sensor;
-        else if (r2 < 0.024 * f) {
+        if (r2 < pSensor * f) blocks[i + 256] = B.sculk_sensor;
+        else if (r2 < pShriek * f) {
           blocks[i + 256] = B.sculk_shrieker;
           if (!chunk.meta) chunk.meta = new Uint8Array(CS * CS * CH);
           chunk.meta[i + 256] = 1;   // (it grew here: it can call the Warden)
         }
       } else if (down === 0 || (lx > 0 && blocks[i - 1] === 0) || (lx < 15 && blocks[i + 1] === 0) || (lz > 0 && blocks[i - 16] === 0) || (lz < 15 && blocks[i + 16] === 0)) {
-        if (r < 0.5 * f) blocks[i] = B.sculk;   // a wall or a roof
+        if (r < pWall * f) blocks[i] = B.sculk;   // a wall or a roof
       }
+    }
+  }
+}
+
+// (1.13.1, generator 7) The Deep Dark as it really is: not just caves grown over, but great open caverns under
+// the deepslate, 25 to 40 blocks high where the Deep Dark is deepest, with stone pillars standing from floor to
+// roof and a lumpy floor. They taper away to nothing at its edges and always keep well under the ground above.
+// `surf(lx, lz)`: the height of the ground over a column of this chunk.
+export function carveDeepDark(world, chunk, surf) {
+  if (!world._dark2) { const r = mulberry32((world.seed ^ 0xda4c2) >>> 0); world._dark2 = { a: new Simplex(r), b: new Simplex(r), c: new Simplex(r) }; }
+  const n = world._dark2, blocks = chunk.blocks, x0 = chunk.cx * CS, z0 = chunk.cz * CS;
+  for (let lz = 0; lz < CS; lz++) for (let lx = 0; lx < CS; lx++) {
+    const x = x0 + lx, z = z0 + lz;
+    const f = deepDark(world, x, z);
+    if (f <= 0.02) continue;
+    const floor = 11 + Math.round(n.a.noise2(x * 0.03, z * 0.03) * 2.5);
+    let roof = floor + Math.round(f * (28 + n.b.noise2(x * 0.011 + 50, z * 0.011) * 9 + n.a.noise2(x * 0.06, z * 0.06) * 3));
+    roof = Math.min(roof, surf(lx, lz) - 9);
+    if (roof - floor < 3) continue;
+    // natural pillars, and lumps on the floor and hanging from the roof
+    const pil = n.c.noise2(x * 0.075, z * 0.075);
+    if (pil > 0.66) continue;
+    const thick = pil > 0.5 ? (pil - 0.5) * 30 : 0;
+    for (let y = floor - 3; y < floor; y++) { const i = (y << 8) | (lz << 4) | lx; if (blocks[i] === 0 || blocks[i] === B.lava) blocks[i] = B.deepslate; }
+    for (let y = floor; y <= roof; y++) {
+      const bump = n.c.noise3(x * 0.07, y * 0.09, z * 0.07);
+      if (y - floor < thick || roof - y < thick) continue;
+      if (y === floor && bump > 0.3) continue;
+      if (y >= roof - 2 && bump > 0.15 + (roof - y) * 0.2) continue;
+      const i = (y << 8) | (lz << 4) | lx;
+      if (blocks[i] !== B.bedrock) blocks[i] = 0;
     }
   }
 }

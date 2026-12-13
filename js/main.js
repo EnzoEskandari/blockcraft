@@ -5,6 +5,7 @@ import { plateCmds, tickCmds, forgetCmd, allCmds, takeAllCmds } from './cmdblock
 import { buildTextures, buildIcons } from './textures.js';
 import { BLOCKS, ITEMS, B, ID, RENDER, SMELTING, fuelValue, maxStack, canHarvest } from './blocks.js';
 import { World, ckey, CH, GEN, BIOME_NAMES } from './world.js';
+import { structuresNear } from './structures.js';
 import { deepDark, DARK_TOP, DARK_BOTTOM } from './caves.js';
 import { ench } from './enchant.js';
 import { Advancements } from './advancements.js';
@@ -1707,7 +1708,7 @@ async function loadDim(id, dim, g) {
 const biomeKey = (t) => String(t).toLowerCase().replace(/['_\s-]+/g, '');
 export function biomesHere() {
   const out = [];
-  if (G.dim === 'overworld') { for (const [id, n] of Object.entries(BIOME_NAMES)) if (n) out.push([+id, n]); out.push(['dark', 'Deep Dark']); }
+  if (G.dim === 'overworld') { for (const [id, n] of Object.entries(BIOME_NAMES)) if (n) out.push([+id, n]); out.push(['dark', 'Deep Dark'], ['city', 'Ancient City']); }
   else if (G.dim === 'nether') { for (const id of [20, 21, 22, 23, 24, 40, 41, 42, 43]) out.push([id, DIM_BIOME_NAMES[id]]); }
   else if (G.dim === 'sift') { for (const id of [50, 51, 52]) out.push([id, DIM_BIOME_NAMES[id]]); }
   return out;
@@ -1724,6 +1725,15 @@ async function tpBiome(text, say) {
   if (!pick) return say(`Say /tpbiome and one of: ${list.map(([, n]) => n).join(', ')}.`);
   if (searching) return say('Still looking...');
   const [id, name] = pick;
+  // an Ancient City: in front of the great frame at its heart
+  if (id === 'city') {
+    const c = [...structuresNear(w, p.pos.x, p.pos.z, 3000, 'great_city'), ...structuresNear(w, p.pos.x, p.pos.z, 3000, 'ancient_city')].sort((a, b) => a.dist - b.dist)[0];
+    if (!c || !c.plan.city) return say('There is no Ancient City within 3000 blocks (they are only in land nobody had explored before 1.13).');
+    const great = c.type === 'great_city';
+    Game.teleport(c.x, c.plan.city.y + (great ? 1 : 0), c.z - (great ? 14 : 8));
+    p.yaw = Math.PI; p.pitch = 0.05;   // (facing the frame)
+    return say(`Teleported to the nearest Ancient City, ${Math.round(c.dist)} blocks away (${c.x}, ${c.z}). The way to the Sift is in front of you.`);
+  }
   const x0 = Math.floor(p.pos.x), z0 = Math.floor(p.pos.z);
   const here = (x, z) => (id === 'dark' ? deepDark(w, x, z) >= 0.8 : w.column(x, z).biome === id);
   searching = true;
@@ -1736,7 +1746,7 @@ async function tpBiome(text, say) {
       const a0 = Math.random() * 6.283;
       for (let k = 0; k < steps; k++) {
         const a = a0 + k / steps * 6.283, x = Math.round(x0 + Math.cos(a) * r), z = Math.round(z0 + Math.sin(a) * r);
-        if (r === 0 && id !== 'dark' && here(x, z)) continue;   // (already standing in it: look for the next one)
+        if (r === 0 && here(x, z)) continue;   // (already standing in it: look for the next one)
         if (here(x, z)) { found = { x, z, d: r }; break; }
         if (++n % 1500 === 0) await new Promise((res) => setTimeout(res, 0));
       }
@@ -1752,9 +1762,12 @@ async function tpBiome(text, say) {
     const at = (lx, yy, lz) => ch.blocks[(yy << 8) | (lz << 4) | lx];
     const solid = (b) => b && b !== B.lava && b !== B.water && BLOCKS[b].solid;
     const lo = id === 'dark' ? DARK_BOTTOM : 32, hi = id === 'dark' ? DARK_TOP : 110;
+    // (and, where that part of the world is loaded, nothing in the way there now: not a portal someone opened)
+    const clear = (x, yy, z) => !w.getChunk(x >> 4, z >> 4) || (!w.getBlock(x, yy, z) && !w.getBlock(x, yy + 1, z));
     for (let t = 0; t < 256 && y == null; t++) {
       const lx = ((found.x & 15) + t) & 15, lz = ((found.z & 15) + (t >> 4)) & 15;
-      for (let yy = lo; yy <= hi; yy++) if (solid(at(lx, yy - 1, lz)) && !at(lx, yy, lz) && !at(lx, yy + 1, lz)) { y = yy; found.x = (found.x & ~15) + lx; found.z = (found.z & ~15) + lz; break; }
+      const wx = (found.x & ~15) + lx, wz = (found.z & ~15) + lz;
+      for (let yy = lo; yy <= hi; yy++) if (solid(at(lx, yy - 1, lz)) && !at(lx, yy, lz) && !at(lx, yy + 1, lz) && clear(wx, yy, wz)) { y = yy; found.x = wx; found.z = wz; break; }
     }
     if (y == null) return say(`Found the ${name} at ${found.x}, ${found.z}, but nowhere to stand there.`);
   }

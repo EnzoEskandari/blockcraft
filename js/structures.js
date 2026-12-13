@@ -11,7 +11,7 @@ import { hash3, mulberry32 } from './noise.js';
 import { randomBook, randomlyEnchanted } from './enchant.js';
 import { CS, CH, SEA, BIOME } from './constants.js';
 import { NB, NETHER_LAVA, strongholds } from './dims.js';
-import { deepDark, DARK_GEN } from './caves.js';
+import { deepDark, DARK_GEN, DARK_GEN2 } from './caves.js';
 
 const ckey = (cx, cz) => (cx + 32768) * 65536 + (cz + 32768);
 const DIRV = [[0, 1], [-1, 0], [0, -1], [1, 0]]; // facing meta -> (dx, dz)
@@ -1995,13 +1995,180 @@ function buildAncientCity(ctx, part) {
   ctx.chest(cx + 3, fy, cz - 3, 'ancient_city', 2);
 }
 
+// ---------------------------------------------------------------- the great Ancient City (1.13.1, generator 7)
+// As in Minecraft, only bigger: a whole city at the bottom of a vast cavern in the Deep Dark, nearly two hundred blocks across.
+// Streets of dark bricks run out from its heart, past ruined houses with grey carpets, tall towers and old walls,
+// all of it creeping with sculk and listened to by sensors and shriekers. At the heart stands the great monument,
+// a stone giant's head and shoulders whose open face is a frame of reinforced deepslate, 19 wide and 16 high:
+// the way to the Sift, opened with an echo shard.
+// Bricks are polished blackstone bricks (the game has no deepslate bricks: every block number is taken).
+export const GREAT_R = 96;
+function planGreatCity(world, plan, x, z, c, rng) {
+  if (c.h < 60 || deepDark(world, x, z) < 0.85) return false;
+  for (let k = 0; k < 24; k++) {
+    const a = k * Math.PI / 12, rr = k % 2 ? GREAT_R : GREAT_R * 0.5;
+    if (plan.ground(Math.round(x + Math.cos(a) * rr), Math.round(z + Math.sin(a) * rr)) < (k % 2 ? 50 : 56)) return false;
+  }
+  const y = 12;
+  const parts = [];
+  const free = (bx, bz, hw, hd) => {
+    const r = Math.hypot(bx - x, bz - z);
+    if (r + Math.max(hw, hd) > GREAT_R - 12) return false;
+    if (Math.abs(bx - x) < 33 + hw && Math.abs(bz - z) < 21 + hd) return false;            // (the monument's square)
+    if (Math.abs(bx - x) < hw + 5) return false;                                             // (the great avenue)
+    if (Math.abs(bz - (z - 40)) < hd + 4 || Math.abs(bz - (z + 34)) < hd + 4 || Math.abs(Math.hypot(bx - x, bz - z) - 58) < Math.max(hw, hd) + 3) return false;  // (the cross streets and the ring road)
+    return parts.every((q) => Math.abs(q.x - bx) > q.hw + hw + 3 || Math.abs(q.z - bz) > q.hd + hd + 3);
+  };
+  // towers, then houses, wherever there is room
+  for (let t = 0; t < 900 && parts.length < 60; t++) {
+    const tower = parts.length < 14;
+    const a = rng() * Math.PI * 2, d = 24 + rng() * (GREAT_R - 34);
+    const bx = Math.round(x + Math.cos(a) * d), bz = Math.round(z + Math.sin(a) * d);
+    const hw = tower ? 3 + Math.floor(rng() * 2) : 3 + Math.floor(rng() * 4), hd = tower ? 3 + Math.floor(rng() * 2) : 3 + Math.floor(rng() * 3);
+    if (!free(bx, bz, hw, hd)) continue;
+    parts.push({ kind: tower ? 'tower' : 'house', x: bx, z: bz, hw, hd, h: tower ? 18 + Math.floor(rng() * 10) : 5 + Math.floor(rng() * 4) });
+  }
+  const pillars = [];
+  for (let i = 0; i < 20; i++) { const a = (i + rng() * 0.6) * Math.PI / 10; pillars.push([Math.round(x + Math.cos(a) * (GREAT_R - 10)), Math.round(z + Math.sin(a) * (GREAT_R - 10))]); }
+  for (let i = 0; i < 8; i++) { const a = (i + 0.5) * Math.PI / 4; pillars.push([Math.round(x + Math.cos(a) * 46), Math.round(z + Math.sin(a) * 46)]); }
+  plan.add({ minX: x - GREAT_R, maxX: x + GREAT_R, minZ: z - GREAT_R, maxZ: z + GREAT_R, x, y, z, parts, pillars, ph: rng() * 6.28, under: true, build: buildGreatCity });
+  plan.city = { x, y, z };
+  return true;
+}
+
+function buildGreatCity(ctx, part) {
+  const { x: cx, y: fy, z: cz } = part;
+  const H = (x, y, z, s) => ctx.h(x, y, z, s);
+  const x0 = Math.max(part.minX, ctx.x0), x1 = Math.min(part.maxX, ctx.x0 + CS - 1);
+  const z0 = Math.max(part.minZ, ctx.z0), z1 = Math.min(part.maxZ, ctx.z0 + CS - 1);
+  if (x0 > x1 || z0 > z1) return;
+  const near = (bx0, bx1, bz0, bz1) => bx1 >= x0 && bx0 <= x1 && bz1 >= z0 && bz0 <= z1;
+  // a wall block: bricks, some cracked, some cobbled; sculk creeps up the lowest courses
+  const brick = (x, y, z) => {
+    const r = H(x, y, z, 410);
+    if (y - fy < 3 && r < 0.3 - (y - fy) * 0.08) return B.sculk;
+    return r < 0.42 ? (r < 0.36 ? B.cracked_polished_blackstone_bricks : B.cobbled_deepslate) : B.polished_blackstone_bricks;
+  };
+  // ---- the cavern and the ground of the city
+  for (let wz = z0; wz <= z1; wz++) for (let wx = x0; wx <= x1; wx++) {
+    const dx = wx - cx, dz = wz - cz, d = Math.hypot(dx, dz), ang = Math.atan2(dz, dx);
+    const rim = GREAT_R - 2 + Math.sin(ang * 3 + part.ph) * 1.5 + Math.sin(ang * 8 + part.ph * 2);
+    if (d > rim) continue;
+    const t = d / rim;
+    const roof = Math.min(fy + Math.round(26 + (1 - t * t) * 12 + Math.sin(wx * 0.21) * 1.5 + Math.cos(wz * 0.17) * 1.5), ctx.ground(wx, wz) - 7);
+    for (let y = fy - 4; y < fy - 1; y++) ctx.set(wx, y, wz, B.deepslate);
+    const avenue = Math.abs(dx) <= 4 && dz < 0, cross = Math.abs(dz + 40) <= 2 || Math.abs(dz - 34) <= 2, ring = Math.abs(d - 58) < 1.5;
+    const square = Math.abs(dx) <= 32 && Math.abs(dz) <= 20;
+    const patch = H(wx >> 2, 0, wz >> 2, 401) < 0.5 && H(wx, 1, wz, 402) < 0.9;
+    let floor;
+    if (avenue || cross || ring || square) floor = H(wx, 2, wz, 403) < 0.18 ? B.sculk : H(wx, 3, wz, 404) < 0.2 ? B.cracked_polished_blackstone_bricks : B.polished_blackstone_bricks;
+    else floor = patch ? B.sculk : H(wx, 4, wz, 405) < 0.35 ? B.cobbled_deepslate : B.deepslate;
+    ctx.set(wx, fy - 1, wz, floor);
+    for (let y = fy; y <= roof; y++) ctx.set(wx, y, wz, 0);
+    if (H(wx, 5, wz, 406) < 0.5) ctx.set(wx, roof + 1, wz, B.sculk);
+    // sensors and shriekers out on the open ground; bones and soul sand here and there
+    if (!avenue && !square && !cross && floor === B.sculk) {
+      const r2 = H(wx, 6, wz, 407);
+      if (r2 < 0.03) ctx.set(wx, fy, wz, B.sculk_sensor);
+      else if (r2 < 0.045) ctx.set(wx, fy, wz, B.sculk_shrieker, 1);
+    } else if (!avenue && !square && H(wx, 7, wz, 408) < 0.004) ctx.set(wx, fy, wz, B.bone_block);
+    // the old wall round the city, broken through in places, with a gate where the avenue meets it
+    if (Math.abs(d - (rim - 5)) < 1 && !(Math.abs(dx) <= 5 && dz < 0)) {
+      const gap = H(Math.round(ang * 9), 8, 0, 409) < 0.22;
+      const hgt = gap ? 1 + Math.floor(H(wx, 9, wz, 411) * 2) : 5 + (Math.round(ang * 30) % 2 === 0 ? 1 : 0);
+      for (let k = 0; k < hgt; k++) ctx.set(wx, fy + k, wz, brick(wx, fy + k, wz));
+    }
+  }
+  // ---- pillars of basalt from the floor into the roof
+  for (const [px, pz] of part.pillars) {
+    if (!near(px - 2, px + 2, pz - 2, pz + 2)) continue;
+    for (let ox = -1; ox <= 1; ox++) for (let oz = -1; oz <= 1; oz++) for (let y = fy - 1; y <= fy + 50; y++) ctx.set(px + ox, y, pz + oz, B.basalt);
+  }
+  // ---- towers and houses
+  for (const b of part.parts) {
+    const { hw, hd, h } = b;
+    if (!near(b.x - hw - 3, b.x + hw + 3, b.z - hd - 3, b.z + hd + 3)) continue;
+    const tx = cx - b.x, tz = cz - b.z;
+    const door = Math.abs(tx) > Math.abs(tz) ? [Math.sign(tx) * hw, 0] : [0, Math.sign(tz) * hd];
+    for (let lz = -hd; lz <= hd; lz++) for (let lx = -hw; lx <= hw; lx++) {
+      const wx = b.x + lx, wz = b.z + lz;
+      const edge = Math.abs(lx) === hw || Math.abs(lz) === hd, corner = Math.abs(lx) === hw && Math.abs(lz) === hd;
+      ctx.set(wx, fy - 1, wz, B.polished_blackstone_bricks);
+      if (!edge && b.kind === 'house') ctx.set(wx, fy, wz, (lx + lz) & 1 ? B.gray_wool : B.light_gray_wool);   // (carpet)
+      const fallen = b.kind === 'house' ? 0.5 : 0.25;
+      for (let k = b.kind === 'house' && !edge ? 1 : 0; k <= h; k++) {
+        const y = fy + k;
+        if (!edge) { ctx.set(wx, y, wz, 0); continue; }
+        // windows in the towers; the tops of the walls fallen in places
+        if (b.kind === 'tower' && !corner && k % 5 === 3 && (lx === 0 || lz === 0)) { ctx.set(wx, y, wz, 0); continue; }
+        ctx.set(wx, y, wz, H(wx, y, wz, 412) < (k / h) * fallen ? 0 : corner ? B.chiseled_polished_blackstone : brick(wx, y, wz));
+      }
+      if (b.kind === 'tower') {
+        // a floor every six blocks, a crenellated top
+        for (let k = 6; k < h; k += 6) if (!edge && !(lx === 0 && lz === 0)) ctx.set(wx, fy + k, wz, B.polished_blackstone_bricks);
+        if (edge && (lx + lz) % 2 === 0) ctx.set(wx, fy + h + 1, wz, brick(wx, fy + h + 1, wz));
+      } else if (H(wx, fy + h + 1, wz, 413) < 0.55) ctx.set(wx, fy + h + 1, wz, edge ? B.cobbled_deepslate_slab : B.blackstone_slab);
+    }
+    for (let k = 0; k < 3; k++) ctx.set(b.x + door[0], fy + k, b.z + door[1], 0);
+    const qx = door[0] ? -Math.sign(door[0]) * (hw - 1) : hw - 1, qz = door[1] ? -Math.sign(door[1]) * (hd - 1) : hd - 1;
+    ctx.chest(b.x + qx, fy, b.z + qz, 'ancient_city', door[1] > 0 ? 0 : door[1] < 0 ? 2 : door[0] > 0 ? 3 : 1);
+    ctx.set(b.x - qx, fy, b.z - qz, B.sculk_sensor);
+    ctx.set(b.x + door[0] * 2 + (door[0] ? 0 : 2), fy, b.z + door[1] * 2 + (door[1] ? 0 : 2), B.sculk_shrieker, 1);
+  }
+  // ---- the monument at the heart, facing down the avenue (towards -z)
+  if (near(cx - 34, cx + 34, cz - 22, cz + 22)) {
+    const RD = B.reinforced_deepslate;
+    // its square: a raised floor with a step up all round
+    for (let dz = -20; dz <= 20; dz++) for (let dx = -32; dx <= 32; dx++) {
+      const edge = Math.abs(dx) === 32 || Math.abs(dz) === 20;
+      ctx.set(cx + dx, fy, cz + dz, edge ? B.cobbled_deepslate_slab : H(cx + dx, fy, cz + dz, 420) < 0.12 ? B.sculk : B.polished_blackstone_bricks);
+    }
+    const base = fy + 1;   // (the floor of the square: the monument stands on it)
+    // the head and shoulders: a mass of bricks, stepping down to either side
+    for (let dx = -26; dx <= 26; dx++) {
+      const ax = Math.abs(dx);
+      const top = ax <= 13 ? 23 : ax <= 18 ? 18 - (ax - 14) : 13 - (ax - 19) * 2;
+      if (top < 0) continue;
+      const deep = ax <= 13 ? 8 : 5;
+      for (let dz = 0; dz <= deep; dz++) for (let k = 0; k <= top; k++) ctx.set(cx + dx, base + k, cz + dz, dz === 0 && ax <= 13 ? B.chiseled_polished_blackstone : brick(cx + dx, base + k, cz + dz));
+    }
+    // ears, sweeping up and out from the top of the head (the Warden's)
+    for (const sd of [-1, 1]) for (let k = 0; k < 9; k++) {
+      const ex = cx + sd * (13 + k), ey = base + 22 + k;
+      for (let w = 0; w < 2; w++) { ctx.set(ex, ey + w, cz + 1, RD); ctx.set(ex, ey + w, cz + 2, B.chiseled_polished_blackstone); }
+    }
+    // the face: the great frame of reinforced deepslate, open inside, 19 wide and 16 high
+    for (let dx = -10; dx <= 10; dx++) for (let k = 0; k <= 17; k++) {
+      const rimCell = Math.abs(dx) === 10 || k === 0 || k === 17;
+      ctx.set(cx + dx, base + k, cz, rimCell ? RD : 0);
+    }
+    // a ring of reinforced deepslate round the frame, so it stands out from the bricks
+    for (let dx = -11; dx <= 11; dx++) for (let k = -1; k <= 18; k++) if (Math.abs(dx) === 11 || k === 18) ctx.set(cx + dx, base + k, cz + 1, RD);
+    // sensors glowing at its feet, shriekers guarding the square
+    for (const sd of [-1, 1]) {
+      for (const ox of [12, 16, 20]) ctx.set(cx + sd * ox, base, cz - 2, B.sculk_sensor);
+      ctx.set(cx + sd * 26, base, cz - 14, B.sculk_shrieker, 1); ctx.set(cx + sd * 8, base, cz - 16, B.sculk_shrieker, 1);
+    }
+    // four tall pillars before it, and the chests of the city's keepers
+    for (const sd of [-1, 1]) for (const oz of [-8, -16]) for (let k = 0; k < 22; k++) {
+      const id = k > 19 ? B.chiseled_polished_blackstone : B.basalt;
+      ctx.set(cx + sd * 18, base + k, cz + oz, id); ctx.set(cx + sd * 18 + sd, base + k, cz + oz, id);
+    }
+    for (const ox of [-6, 6]) ctx.chest(cx + ox, base, cz - 4, 'ancient_city', 0);
+    ctx.chest(cx - 24, base, cz + 4, 'ancient_city', 0); ctx.chest(cx + 24, base, cz + 4, 'ancient_city', 0);
+  }
+}
+
 // (new kinds go on the end: a kind's place in the list is part of how its spots are picked)
 TYPES.push(
   // (1.10) the fortress and the bastions as they are now: only in land nobody had seen before
   { name: 'nether_fortress', dim: 'nether', since: 5, spacing: 13, sep: 4, chance: 0.75, radius: 46, ok: () => true, plan: planNetherFortress },
   { name: 'nether_bastion', dim: 'nether', since: 5, spacing: 14, sep: 4, chance: 0.7, radius: 44, ok: (c) => c.biome !== NB.BASALT, plan: planNetherBastion },
   // (1.12.10) Ancient Cities, deep in the Deep Dark
-  { name: 'ancient_city', since: DARK_GEN, spacing: 16, sep: 5, chance: 0.9, radius: CITY_R + 2, ok: (c) => c.h >= 52, plan: planAncientCity },
+  { name: 'ancient_city', since: DARK_GEN, until: DARK_GEN2, spacing: 16, sep: 5, chance: 0.9, radius: CITY_R + 2, ok: (c) => c.h >= 52, plan: planAncientCity },
+  // (1.13.1) the great Ancient Cities, in the great caverns of the Deep Dark; the first kind stands only where
+  // some of its land had been seen before
+  { name: 'great_city', since: DARK_GEN2, spacing: 34, sep: 12, chance: 0.95, radius: GREAT_R + 2, ok: (c) => c.h >= 58, plan: planGreatCity },
 );
 const dimOf = (T) => T.dim || 'overworld';
 const TYPE_BY_NAME = Object.fromEntries(TYPES.map((t, i) => [t.name, { ...t, index: i }]));
@@ -2068,7 +2235,7 @@ function regionPlan(world, T, rx, rz) {
     plan = buildPlan(world, T, rx, rz, true);
     if (plan) {
       const g = world.genOver(plan.minX, plan.maxX, plan.minZ, plan.maxZ);
-      if (T.until ? g >= T.until : g < T.since) plan = null; else plan.gen = g;
+      if ((T.until && g >= T.until) || (T.since > NEW && g < T.since)) plan = null; else plan.gen = g;
     }
   } else if (!world.mixed) {
     plan = buildPlan(world, T, rx, rz, true);

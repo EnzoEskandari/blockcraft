@@ -67,6 +67,12 @@ How it works:
 - **Inventory doll** (`js/doll.js`): the player model drawn into a render target by the game's renderer, read back into a canvas in the panel, only while the inventory is open.
 - **Depth on flat tiles** (`DEPTH` / `addDepth` in `js/textures.js`): after a tile is painted, some are made lighter or darker in places from a random stream of their own, never recoloured. Only obsidian keeps the `GLOSS` glints. The dragon egg is a model (`boxes`) with a `pick` box, and the block outline uses `pickBox`.
 
+## 1.13.1: the great caverns and Great Cities (generator 7)
+
+- **Caverns** (`carveDeepDark` in `js/caves.js`, chunks with `GEN` 7): where `deepDark` is strong, a cavern from y 9-13 up to 25-40 blocks higher (always 9 under the ground), with noise pillars and lumps, then `sculkPass(…, true)` (thicker, up to `DARK_TOP2` 52). 1.13's own Deep Dark (generator 6 chunks) is made as it was.
+- **Great Cities** (`planGreatCity`/`buildGreatCity`, type `great_city`, `since: 7`; the 1.13 `ancient_city` now has `until: 7`, and `regionPlan` checks `until` and `since` together): radius `GREAT_R` 96, floor y 12, roof 26 to 38 up; about 45 towers and houses placed by `free`, wall at the rim, basalt pillars, the monument with a frame 19 by 16 inside at the centre facing -z, chests `ancient_city`. Build loops only over the chunk's part of the footprint (about 3 ms a chunk).
+- **No spawning** in the Deep Dark (`inDeepDark` in `spawnHostiles`). **Black fog** underground (`applyDarkness`: sky light under 6 below y 50). `/tpbiome ancient city` (admins) goes to the front of the nearest city's frame. A hint when the frame is used without an echo shard.
+
 ## /tpbiome (admins)
 
 `/tpbiome name` (or `/biome`) takes an admin to the nearest land of that kind in the dimension they are in (`tpBiome` in `js/main.js`): rings 24 blocks apart out to 8000 blocks, asking `World.column` (or `deepDark` for `/tpbiome deep dark`) without making any land, a little at a time so the game keeps drawing. In the Nether and the Deep Dark a floor is found in a copy of the chunk made just for looking. It is worked out in the admin's own page, online or not (`Net.say` keeps it from the server), and the chat suggests the names. Not in What's New (an admin tool).

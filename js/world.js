@@ -5,7 +5,7 @@ import { CS, CH, SEA, BIOME, BIOME_NAMES, FROZEN } from './constants.js';
 import { stampStructures, structurePartsNear } from './structures.js';
 import { generateNether, generateEnd, netherBiome, endColumn, placeDebris } from './dims.js';
 import { generateSift, siftColumn } from './siftland.js';
-import { carveTunnels, placeOres, deepslateAt, MORE_DIAMONDS, sculkPass, DARK_GEN } from './caves.js';
+import { carveTunnels, placeOres, deepslateAt, MORE_DIAMONDS, sculkPass, DARK_GEN, DARK_GEN2, carveDeepDark } from './caves.js';
 
 export { CS, CH, SEA, BIOME, BIOME_NAMES };
 
@@ -14,9 +14,9 @@ export const bidx = (x, y, z) => (y << 8) | (z << 4) | x;
 const CAVERN_TOP = 44;   // big caverns stay below this
 // The generator's version. It goes up whenever an update changes how new land is made (1: before Caves &
 // Ores, 2: Caves & Ores, 3: villages with job blocks, 4: Lands & Legends, with its new lands and
-// structures, 5: the Nether's new lands, bastions and fortresses, 6: the Deep Dark and its Ancient Cities);
-// worlds remember which version made each chunk.
-export const GEN = 6;
+// structures, 5: the Nether's new lands, bastions and fortresses, 6: the Deep Dark and its Ancient Cities,
+// 7: the Deep Dark's great caverns and the great Ancient Cities); worlds remember which version made each chunk.
+export const GEN = 7;
 
 // ---- the lands of 1.8: what grows where. [chance of a tree (or spike, or reef) on a column, the kinds]
 const TREES = {
@@ -519,7 +519,12 @@ export class World {
     }
 
     if (legacy) this.generateOres(chunk);
-    else { carveTunnels(this, chunk); placeOres(this, chunk); if (this.genAt(cx, cz) >= DARK_GEN) sculkPass(this, chunk); }
+    else {
+      carveTunnels(this, chunk); placeOres(this, chunk);
+      const gv = this.genAt(cx, cz);
+      if (gv >= DARK_GEN2) { carveDeepDark(this, chunk, (lx, lz) => H[(lz + R) * W + lx + R]); sculkPass(this, chunk, true); }
+      else if (gv >= DARK_GEN) sculkPass(this, chunk);
+    }
 
     // Trees: origins may lie up to R blocks outside so canopies cross chunk borders cleanly.
     // No trees grow on structure footprints (village houses, roads, temples...).

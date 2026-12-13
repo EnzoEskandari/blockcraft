@@ -357,9 +357,24 @@ function wardenSpot(w, x, y, z) {
 
 // ---------------------------------------------------------------- Darkness
 // The screen fades nearly black and back again, every couple of seconds, while the effect lasts
-let dark = 0;
+let dark = 0, cave = 0;
+const BLACK_FOG = { r: 0.012, g: 0.014, b: 0.02 };
 export function applyDarkness(dt) {
   const p = G.player;
+  // Deep underground, where no daylight reaches, the fog fades to black instead of the sky's colour (as in
+  // Minecraft), so a great cavern's far side is dark rather than bright
+  let want0 = 0;
+  if (p && G.world && G.dim === 'overworld' && p.pos.y < 50) {
+    const L = G.world.getLight(Math.floor(p.pos.x), Math.floor(p.pos.y + 1.6), Math.floor(p.pos.z));
+    if (L && L[0] < 6) want0 = Math.min(1, (6 - L[0]) / 4) * Math.min(1, (50 - p.pos.y) / 10);
+  }
+  cave += (want0 - cave) * Math.min(1, dt * 1.5);
+  if (cave > 0.005) {
+    const sh0 = R.shared, k = cave * 0.94, mixc = (c) => { c.r += (BLACK_FOG.r - c.r) * k; c.g += (BLACK_FOG.g - c.g) * k; c.b += (BLACK_FOG.b - c.b) * k; };
+    mixc(sh0.uFogColor.value); R.scene.fog.color.copy(sh0.uFogColor.value);
+    if (R.skyUniforms) { const su = R.skyUniforms; mixc(su.uTop.value); mixc(su.uHorizon.value); su.uSunset.value *= 1 - cave; su.uHalo.value *= 1 - cave; }
+    if (R.sun) { R.sun.visible = R.moon.visible = R.clouds.visible = cave < 0.5 && R.sun.visible; R.stars.visible = R.stars.visible && cave < 0.5; }
+  }
   const on = p && p.effects && p.effects.darkness > 0 && !p.dead;
   const want = on ? 0.62 + 0.3 * Math.sin(G.clock * 2.4) : 0;
   dark += (want - dark) * Math.min(1, dt * (on ? 2 : 1.2));

@@ -1,4 +1,5 @@
 // Mobs, villagers, dropped items, arrows, thrown potions and pearls, primed TNT, particles and explosions.
+import { inDeepDark } from './caves.js';
 import * as THREE from 'three';
 import { G } from './game.js';
 import { gunModel, hasGunModel } from './gunmodels.js';
@@ -2600,6 +2601,7 @@ export class Entities {
       while (fi < floors.length - 1 && (pick -= wts[fi]) > 0) fi++;
       const y = floors[fi];
       if (!far(x + 0.5, y, z + 0.5)) continue;
+      if (inDeepDark(w, x, y, z)) continue;   // (nothing spawns in the Deep Dark, as in Minecraft: only the Warden comes)
       // no light at all from torches, lava or glowstone, and little enough from the sky (the darker, the likelier)
       const [sky, blk] = w.getLight(x, y, z);
       if (blk > 0 || Math.round(sky * G.daylight) > Math.floor(rand() * 8)) continue;
