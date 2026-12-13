@@ -364,6 +364,24 @@ block(244, 'ancient_debris', 'Ancient Debris', { tex: { top: 'ancient_debris_top
 block(245, 'netherite_block', 'Block of Netherite', { hardness: 50, tool: 'pickaxe', level: 3, sound: 'metal', blastProof: true, fireproof: true });
 // (1.11.6: for Creative. Nothing breaks it outside Creative, and it can't be made; see cmdblocks.js)
 block(246, 'command_block', 'Command Block', { hardness: -1, sound: 'metal', blastProof: true, fireproof: true });
+// (1.12.10) The Deep Dark and the Sift. These are the last nine numbers a block can have (a block is one byte
+// in a chunk), so each had to earn its place: see deepdark.js and sift.js.
+// Sculk spreads over the rock of the Deep Dark. Sensors hear footsteps; shriekers shriek, and a shrieker that
+// grew there (meta 1) can call the Warden. Reinforced deepslate frames the Ancient City's portal and never breaks.
+block(247, 'sculk', 'Sculk', { hardness: 0.2, tool: 'hoe', sound: 'wool', xp: [1, 1] });
+block(248, 'sculk_sensor', 'Sculk Sensor', { render: RENDER.MODEL, tex: { top: 'sculk_sensor_top', bottom: 'sculk', side: 'sculk_sensor_side' }, opaque: false, atten: 1, light: 3,
+  hardness: 1.5, tool: 'hoe', sound: 'wool', height: 0.5, xp: [1, 1],
+  boxes: [[0, 0, 0, 16, 8, 16], [3, 8, 7, 5, 14, 9, 'sculk_tendril'], [11, 8, 7, 13, 14, 9, 'sculk_tendril'], [7, 8, 3, 9, 12, 5, 'sculk_tendril'], [7, 8, 11, 9, 13, 13, 'sculk_tendril']] });
+block(249, 'sculk_shrieker', 'Sculk Shrieker', { render: RENDER.MODEL, tex: { top: 'sculk_shrieker_top', bottom: 'sculk', side: 'sculk_shrieker_side' }, opaque: false, atten: 1,
+  hardness: 3, tool: 'hoe', sound: 'wool', height: 0.5, xp: [5, 5], boxes: [[0, 0, 0, 16, 8, 16], [2, 8, 2, 14, 14, 14, 'sculk_shrieker_jaw']] });
+block(250, 'reinforced_deepslate', 'Reinforced Deepslate', { tex: { top: 'reinforced_deepslate_top', bottom: 'reinforced_deepslate_top', side: 'reinforced_deepslate_side' },
+  hardness: -1, blastProof: true, fireproof: true });
+block(251, 'sift_portal', 'Sift Portal', { render: RENDER.PORTAL, solid: false, opaque: false, translucent: true, light: 12, hardness: -1, noItem: true, drops: none, sound: 'glass' });
+// The Sift: salmon-coloured living sculk underfoot, teal sprouts and canopies, and pools of glowing ichor
+block(252, 'sift_sculk', 'Sift Sculk', { tex: { top: 'sift_sculk_top', bottom: 'sift_sculk', side: 'sift_sculk' }, hardness: 0.5, tool: 'hoe', sound: 'wool' });
+block(253, 'sift_leaves', 'Sift Canopy', { opaque: false, cutout: true, hardness: 0.2, sound: 'grass', atten: 1, tool: 'hoe', light: 5 });
+block(254, 'sift_sprouts', 'Sift Sprouts', { ...plant, replaceable: true, drops: none, support: () => [B.sift_sculk, B.sculk] });
+block(255, 'ichor', 'Ichor', { render: RENDER.LIQUID, solid: false, opaque: false, translucent: true, atten: 1, light: 10, hardness: -1, noItem: true, replaceable: true });
 
 export const JOB_BLOCKS = {};   // profession -> block id
 for (const b of BLOCKS) if (b && b.job) JOB_BLOCKS[b.job] = b.id;
@@ -536,6 +554,8 @@ item(459, 'medium_range_missile', 'Medium-Range Missile', { stack: 4 });
 item(460, 'long_range_missile', 'Long-Range Missile', { stack: 4 });
 item(461, 'targeting_system', 'Targeting System', { stack: 1 });
 item(462, 'helicopter', 'Helicopter', { stack: 1 });   // (1.12.7)
+// (1.12.10) found in the chests of Ancient Cities; held to the frame at a city's heart, it opens the way to the Sift
+item(463, 'echo_shard', 'Echo Shard', { stack: 64 });
 // (1.10.5) spawn eggs, in the creative inventory: one for every creature in the game, with its name and the
 // colours of the egg (shell, spots). Use one on a block and the creature hatches there; use one on a spawner and the spawner
 // makes that creature from then on. The numbers are kept forever, so new creatures go on the end.
@@ -554,9 +574,10 @@ export const SPAWN_EGGS = [
   ['blight', 'Wither', [30, 30, 30], [80, 100, 100]], ['cave_spider', 'Cave Spider', [12, 66, 77], [163, 0, 0]], ['mooshroom', 'Mooshroom', [161, 16, 18], [183, 183, 183]],
   ['horse', 'Horse', [192, 158, 124], [238, 229, 0]], ['donkey', 'Donkey', [83, 70, 62], [134, 118, 103]],
   ['panda', 'Panda', [231, 231, 231], [27, 27, 34]], ['polar_bear', 'Polar Bear', [242, 242, 242], [149, 149, 149]],
+  ['warden', 'Warden', [16, 52, 62], [60, 200, 210]], ['blub', 'Blub', [60, 150, 230], [180, 240, 255]],
 ];
 // (the numbers after 426 were taken by then, so later eggs have numbers of their own)
-const LATE_EGGS = { panda: 449, polar_bear: 450 };
+const LATE_EGGS = { panda: 449, polar_bear: 450, warden: 464, blub: 465 };
 SPAWN_EGGS.forEach(([type, name, shell, spots], i) => item(LATE_EGGS[type] || 389 + i, type + '_spawn_egg', name + ' Spawn Egg', { egg: type, eggColors: [shell, spots] }));
 // What a monster spawner makes, by its meta: the first six are the ones generated in the world (dungeons,
 // fortresses, strongholds, mineshafts); the rest come from spawn eggs. Only ever added to, at the end.

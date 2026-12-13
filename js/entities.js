@@ -693,7 +693,7 @@ class Mob {
     this.h = slimy ? 0.52 * this.size : def.h * scale;
     this.hp = slimy ? SLIME_HP[this.size] : def.hp;
     this.maxHp = this.hp;
-    this.variant = type === 'sheep' ? (opts.variant ?? sheepVariant()) : type === 'villager' ? (opts.prof || 'nitwit') : 0;
+    this.variant = type === 'sheep' ? (opts.variant ?? sheepVariant()) : type === 'villager' ? (opts.prof || 'nitwit') : def.variants ? (Number.isInteger(opts.variant) ? opts.variant : def.variants(opts)) : 0;
     this.prof = type === 'villager' ? this.variant : null;
     // (what a horse, donkey or strider wears and whether it is tame, and who is on it: see mounts.js)
     if (def.gear) { this.gear = def.gear(opts.gear); this.variant = gearKey(this.gear); }
@@ -995,7 +995,7 @@ class Mob {
 
   netSpawn() {
     const o = { t: this.type };
-    if (this.type === 'sheep') o.v = this.variant;
+    if (this.type === 'sheep' || this.def.variants) o.v = this.variant;
     if (this.prof) o.p = this.prof;
     if (this.def.slime) o.s = this.size;
     if (this.baby) o.b = 1;
@@ -1538,7 +1538,7 @@ class Mob {
     const L = lightAt(this.pos.x, this.pos.y + this.h * 0.6, this.pos.z);
     const flash = def.explodes && this.fuse > 0 && Math.floor(this.fuse * 8) % 2 === 0;
     if (flash) tintModel(root, 1.6, 0);
-    else tintModel(root, this.fire > 0 ? Math.max(L, 0.8) : L, this.hurtTime > 0 ? 0.6 : 0);
+    else tintModel(root, this.fire > 0 ? Math.max(L, 0.8) : def.glow ? Math.max(L, def.glow) : L, this.hurtTime > 0 ? 0.6 : 0);   // (glow: it shines a little by itself)
   }
 
   dispose() {
@@ -2311,7 +2311,7 @@ export class Entities {
     const r = (v) => Math.round(v * 100) / 100;
     if (e instanceof ItemEntity) return { i: e.id, c: e.count, d: e.dmg || 0, x: r(e.pos.x), y: r(e.pos.y), z: r(e.pos.z), ...(e.e ? { e: e.e } : {}) };
     const d = { t: e.type, x: r(e.pos.x), y: r(e.pos.y), z: r(e.pos.z), yaw: r(e.yaw), hp: e.hp };
-    if (e.type === 'sheep') d.v = e.variant;
+    if (e.type === 'sheep' || e.def.variants) d.v = e.variant;
     if (e.prof) d.p = e.prof;
     if (e.def.slime) d.s = e.size;
     if (e.baby) d.b = 1;

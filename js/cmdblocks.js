@@ -37,7 +37,7 @@ export const EXAMPLES = [
   ['fill ~-2 ~-1 ~-2 ~2 ~-1 ~2 glass', 'fill a box with one block'],
   ['spawnpoint', 'the nearest player comes back here when they die'],
 ];
-const EFFECTS = ['speed', 'haste', 'jump', 'strength', 'resistance', 'regen', 'poison', 'slow', 'wither', 'levitation', 'hunger', 'burn'];
+const EFFECTS = ['speed', 'haste', 'jump', 'strength', 'resistance', 'regen', 'poison', 'slow', 'wither', 'levitation', 'hunger', 'burn', 'darkness'];
 const FILL_MAX = 8000, MOB_MAX = 300;
 
 const isGuest = () => !!(G.net && G.net.role === 'client');

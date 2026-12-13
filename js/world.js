@@ -4,7 +4,8 @@ import { B, BLOCKS, RENDER } from './blocks.js';
 import { CS, CH, SEA, BIOME, BIOME_NAMES, FROZEN } from './constants.js';
 import { stampStructures, structurePartsNear } from './structures.js';
 import { generateNether, generateEnd, netherBiome, endColumn, placeDebris } from './dims.js';
-import { carveTunnels, placeOres, deepslateAt, MORE_DIAMONDS } from './caves.js';
+import { generateSift, siftColumn } from './siftland.js';
+import { carveTunnels, placeOres, deepslateAt, MORE_DIAMONDS, sculkPass, DARK_GEN } from './caves.js';
 
 export { CS, CH, SEA, BIOME, BIOME_NAMES };
 
@@ -13,9 +14,9 @@ export const bidx = (x, y, z) => (y << 8) | (z << 4) | x;
 const CAVERN_TOP = 44;   // big caverns stay below this
 // The generator's version. It goes up whenever an update changes how new land is made (1: before Caves &
 // Ores, 2: Caves & Ores, 3: villages with job blocks, 4: Lands & Legends, with its new lands and
-// structures, 5: the Nether's new lands, bastions and fortresses); worlds remember which version made
-// each chunk.
-export const GEN = 5;
+// structures, 5: the Nether's new lands, bastions and fortresses, 6: the Deep Dark and its Ancient Cities);
+// worlds remember which version made each chunk.
+export const GEN = 6;
 
 // ---- the lands of 1.8: what grows where. [chance of a tree (or spike, or reef) on a column, the kinds]
 const TREES = {
@@ -255,6 +256,7 @@ export class World {
   column(x, z) {
     if (this.dim === 'nether') return { h: 64, biome: netherBiome(this, x, z) };
     if (this.dim === 'end') { const e = endColumn(this, x, z); return { h: e ? e.top : 0, biome: 30 }; }
+    if (this.dim === 'sift') return siftColumn(this, x, z);
     if (!this.mixed) return this.columnNew(x, z);
     const cx = x >> 4, cz = z >> 4;
     if (this.genAt(cx, cz) < 4) return this.columnOld(x, z);
@@ -517,7 +519,7 @@ export class World {
     }
 
     if (legacy) this.generateOres(chunk);
-    else { carveTunnels(this, chunk); placeOres(this, chunk); }
+    else { carveTunnels(this, chunk); placeOres(this, chunk); if (this.genAt(cx, cz) >= DARK_GEN) sculkPass(this, chunk); }
 
     // Trees: origins may lie up to R blocks outside so canopies cross chunk borders cleanly.
     // No trees grow on structure footprints (village houses, roads, temples...).
@@ -613,6 +615,7 @@ export class World {
   generateOther(cx, cz) {
     const chunk = new Chunk(cx, cz);
     if (this.dim === 'nether') generateNether(this, chunk);
+    else if (this.dim === 'sift') generateSift(this, chunk);
     else generateEnd(this, chunk);
     stampStructures(this, chunk);
     if (this.dim === 'nether') placeDebris(this, chunk);   // (last, so none lies bare in a fortress or a bastion)

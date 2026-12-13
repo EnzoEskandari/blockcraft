@@ -135,6 +135,20 @@ async function main() {
     await host.run(`G.game.setKeepInv(true); G.game.setFrozen(true); return true;`);
     check('Keep Inventory and freezing reach the guest', await guest.run(`return await until(() => G.keepInv && G.frozen, 15000);`));
     await host.run(`G.game.setFrozen(false); return true;`);
+    // (1.12.10) the Warden and a blub in the host's world, seen by the guest; the Warden's Darkness reaches them
+    await host.run(`const p = G.player; G.entities.spawnMob('warden', p.pos.x + 5, p.pos.y, p.pos.z - 5); G.entities.spawnMob('blub', p.pos.x - 5, p.pos.y, p.pos.z - 5, { look: 1 }); return true;`);
+    check('the guest sees a Warden and a pink blub', await guest.run(`return await until(() => G.entities.mobs.some((m) => m.proxy && m.type === 'warden') && G.entities.mobs.some((m) => m.proxy && m.type === 'blub' && m.variant === 1), 30000);`));
+    const gmode = await guest.run(`return G.player.mode;`);
+    if (gmode === 'survival') check('the Warden\'s Darkness reaches the guest', await guest.run(`return await until(() => G.player.effects.darkness > 0, 20000);`));
+    await host.run(`for (const m of G.entities.mobs) if (m.type === 'warden' || m.type === 'blub') m.removed = true; return true;`);
+    // the guest goes into the Sift and comes back
+    const sift = await guest.run(`G.game.travel('sift', 'portal'); const ok = await until(() => G.dim === 'sift' && G.state === 'playing', 90000); await sleep(3000);
+      const p = G.player; const under = G.world.getBlock(Math.floor(p.pos.x), Math.floor(p.pos.y) - 1, Math.floor(p.pos.z));
+      let land = 0; for (let dx = -12; dx <= 12; dx++) for (let dz = -12; dz <= 12; dz++) for (let y = 40; y < 110; y++) { const id = G.world.getBlock(Math.floor(p.pos.x) + dx, y, Math.floor(p.pos.z) + dz); if (id === B.sift_sculk || id === B.sand || id === B.ichor) { land++; break; } }
+      return { ok, dim: G.dim, under, land, gate: G.world.getBlock(Math.floor(p.pos.x), Math.floor(p.pos.y), Math.floor(p.pos.z)) === B.sift_portal };`, 150000);
+    check('the guest travels into the Sift, which has its own land', sift && sift.ok && sift.land > 400 && sift.gate, JSON.stringify(sift));
+    const home = await guest.run(`G.player.portalCooldown = true; G.game.travel('overworld', 'portal'); return await until(() => G.dim === 'overworld' && G.state === 'playing' && G.net && G.net.role === 'client', 120000);`, 150000);
+    check('and comes back to the host\'s world as a guest', home);
     // an update: the server restarts under both of them
     const before = await guest.run(`window.__pageId = window.__pageId || Math.random(); window.__world = G.world; return window.__pageId;`);
     await host.run(`window.__world = G.world; return true;`);

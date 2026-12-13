@@ -756,7 +756,7 @@ export class UI {
       row.appendChild(h('strong', null, w.name));
       const d = new Date(w.updated || w.created);
       const who = w.local ? 'only saved in this browser, open it to put it back online' : w.players ? `${w.players} playing now` : `last played ${d.toLocaleDateString()}`;
-      if (w.solo) row.appendChild(h('span', null, `Singleplayer · ${w.ownerName} is playing now${w.dim && w.dim !== 'overworld' ? (w.dim === 'nether' ? ' (Nether)' : ' (End)') : ''} · ${w.mode === 'creative' ? 'Creative' : 'Survival'} · watch as a spectator`));
+      if (w.solo) row.appendChild(h('span', null, `Singleplayer · ${w.ownerName} is playing now${w.dim && w.dim !== 'overworld' ? (w.dim === 'nether' ? ' (Nether)' : w.dim === 'sift' ? ' (the Sift)' : ' (End)') : ''} · ${w.mode === 'creative' ? 'Creative' : 'Survival'} · watch as a spectator`));
       else row.appendChild(h('span', null, `${w.other ? `Admin · made by ${w.ownerName || 'someone'} · ` : ''}${w.mode === 'creative' ? 'Creative' : 'Survival'} · ${who} · join code ${w.id}`));
       if (w.id === this.selectedOnline) row.classList.add('sel');
       row.addEventListener('click', () => {
@@ -1400,6 +1400,7 @@ export class UI {
     if (p.hungerEffect > 0) fx.push(['Hunger', p.hungerEffect]);
     if (p.effects.wither > 0) fx.push(['Wither', p.effects.wither]);
     if (p.effects.levitation > 0) fx.push(['Levitation', p.effects.levitation]);
+    if (p.effects.darkness > 0) fx.push(['Darkness', p.effects.darkness]);
     // (good ones with their level: Speed II)
     for (const [k, name] of [['regen', 'Regeneration'], ['haste', 'Haste'], ['speed', 'Speed'], ['jump', 'Jump Boost'], ['resistance', 'Resistance'], ['strength', 'Strength']]) {
       if (p.effects[k] > 0) fx.push([name + (p.lv(k) > 1 ? ' II' : ''), p.effects[k]]);

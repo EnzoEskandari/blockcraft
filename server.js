@@ -18,7 +18,7 @@ const ID_RE = /^[A-HJ-NP-Z2-9]{6}$/;
 const BOOT = Date.now();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // online worlds, and the saves of their Nether and End ("ID~nether", "ID~end")
-const DIMS = ['overworld', 'nether', 'end'];
+const DIMS = ['overworld', 'nether', 'end', 'sift'];   // (the Sift: 1.12.10)
 const roomKey = (id, dim) => (dim === 'overworld' ? id : `${id}~${dim}`);
 const worlds = new Map();
 const dimMetas = new Map();
@@ -412,7 +412,7 @@ async function flushRecord(world, account) {
 const rooms = new Map();   // world id -> { host, peers: Map(id -> ws), next }
 const send = (ws, msg) => { if (ws && ws.readyState === 1) ws.send(typeof msg === 'string' ? msg : JSON.stringify(msg)); };
 
-const MIN_PAGE = 18;   // the oldest page that may join (see `caps`): an older one would not know Bed Wars' shops and upgrades (18), Bed Wars (17), helicopters (16), would carve craters in land it has not loaded differently (15), would not read changed blocks saved as runs (14), Keep Inventory (13), a rewind gives back their things (12), warheads' craters, /tick or rewinding (11), missile silos (10), missile turrets (9), planes (8), pandas (7), sports cars (6) or cars (5) or would empty any bundle it handled (4)
+const MIN_PAGE = 19;   // the oldest page that may join (see `caps`): an older one would not know the Deep Dark and the Sift (19), Bed Wars' shops and upgrades (18), Bed Wars (17), helicopters (16), would carve craters in land it has not loaded differently (15), would not read changed blocks saved as runs (14), Keep Inventory (13), a rewind gives back their things (12), warheads' craters, /tick or rewinding (11), missile silos (10), missile turrets (9), planes (8), pandas (7), sports cars (6) or cars (5) or would empty any bundle it handled (4)
 // Someone opening an online world: they run it if nobody is in that dimension yet, otherwise they join whoever does
 async function enterWorld(ws, m) {
   if (!store || stopping) { send(ws, { t: 'error', msg: stopping ? 'Blockcraft is updating. Reconnecting…' : notReady(), retry: true }); return; }
@@ -534,7 +534,7 @@ async function watchSolo(ws, m) {
 
 // ---------------------------------------------------------------- admin
 const socketsOf = (accountId) => [...wss.clients].filter((q) => q.account === accountId && q.readyState === 1);
-const placeOf = (q) => { const [id, dim] = String(q.room || '').split('~'); const w = worlds.get(id); return w ? `${w.name}${dim ? ` (${dim === 'nether' ? 'Nether' : 'End'})` : ''}` : 'joining'; };
+const placeOf = (q) => { const [id, dim] = String(q.room || '').split('~'); const w = worlds.get(id); return w ? `${w.name}${dim ? ` (${dim === 'nether' ? 'Nether' : dim === 'sift' ? 'the Sift' : 'End'})` : ''}` : 'joining'; };
 
 function playerList() {
   return [...accounts.values()].map((a) => ({

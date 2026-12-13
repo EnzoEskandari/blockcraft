@@ -25,6 +25,8 @@ import { openSilo, placeSilo, markTarget } from './silo.js';
 
 const GRAVITY = 32;
 const JUMP_V = 9.0;
+// Water, and the Sift's ichor, which you swim in the same way
+const wet = (id) => id === B.water || id === B.ichor;
 const GOOD_EFFECTS = new Set(['speed', 'haste', 'resistance', 'jump', 'strength', 'regen']);
 const WALK = 4.317, SPRINT = 5.612, SNEAK = 1.31, FLY = 10.9, FLY_SPRINT = 21.6;
 const EAT_TIME = 1.6;      // seconds of holding to finish eating (32 ticks)
@@ -34,7 +36,7 @@ const tmpV = new THREE.Vector3();
 const toolOf = (it) => (it && !it.isBlock ? it.tool : null);
 
 // Items with a use of their own on right-click; anything else in the main hand lets an off-hand shield come up
-const USES = ['bow', 'bucket', 'water_bucket', 'lava_bucket', 'flint_and_steel', 'shade_pearl', 'shade_eye', 'wheat_seeds', 'crossbow', 'trident', 'fishing_rod', 'experience_bottle', 'treasure_map', 'charred_skull'];
+const USES = ['bow', 'bucket', 'water_bucket', 'lava_bucket', 'flint_and_steel', 'shade_pearl', 'shade_eye', 'wheat_seeds', 'crossbow', 'trident', 'fishing_rod', 'experience_bottle', 'treasure_map', 'charred_skull', 'echo_shard'];
 const SCOPE_ZOOM = 0.2;   // (how much of the usual view the sniper's scope shows)
 let shotSeq = 0;   // numbers crossbow shots, so one shot's kills can be counted together
 const noUse = (st) => { if (!st) return true; const it = ITEMS[st.id]; return !(it.isBlock || it.food || it.armor || USES.includes(it.key) || !!GUNS[it.key]); };
@@ -372,8 +374,8 @@ export class Player {
       this.onGround = true; this.fallDist = 0;
     }
     const bx = Math.floor(this.pos.x), bz = Math.floor(this.pos.z), eye = w.getBlock(bx, Math.floor(this.eyeY), bz);
-    this.inWater = w.getBlock(bx, Math.floor(this.pos.y + m.def.seat + 0.2), bz) === B.water;
-    this.headInWater = eye === B.water;
+    this.inWater = wet(w.getBlock(bx, Math.floor(this.pos.y + m.def.seat + 0.2), bz));
+    this.headInWater = wet(eye);
     // (a strider keeps you out of the lava it wades in)
     this.inLava = m.type !== 'strider' && w.getBlock(bx, Math.floor(this.pos.y + 0.1), bz) === B.lava;
     this.headInLava = eye === B.lava;
@@ -385,9 +387,8 @@ export class Player {
     const w = G.world;
     const bx = Math.floor(this.pos.x), bz = Math.floor(this.pos.z);
     const wasInWater = this.inWater;
-    this.inWater = w.getBlock(bx, Math.floor(this.pos.y + 0.1), bz) === B.water ||
-      w.getBlock(bx, Math.floor(this.pos.y + 0.8), bz) === B.water;
-    this.headInWater = w.getBlock(bx, Math.floor(this.eyeY), bz) === B.water;
+    this.inWater = wet(w.getBlock(bx, Math.floor(this.pos.y + 0.1), bz)) || wet(w.getBlock(bx, Math.floor(this.pos.y + 0.8), bz));
+    this.headInWater = wet(w.getBlock(bx, Math.floor(this.eyeY), bz));
     this.inLava = w.getBlock(bx, Math.floor(this.pos.y + 0.1), bz) === B.lava || w.getBlock(bx, Math.floor(this.pos.y + 0.8), bz) === B.lava;
     this.headInLava = w.getBlock(bx, Math.floor(this.eyeY), bz) === B.lava;
     if (this.inWater) this.waterExit = 0; else this.waterExit += dt;
@@ -560,8 +561,8 @@ export class Player {
     const bx = Math.floor(this.pos.x), bz = Math.floor(this.pos.z);
     const at = (dy) => w.getBlock(bx, Math.floor(this.pos.y + dy), bz);
     const has = (id) => at(0.2) === id || at(1) === id;
-    const nether = has(B.nether_portal), end = has(B.end_portal), gate = has(B.end_gateway);
-    if (!nether && !end && !gate) {
+    const nether = has(B.nether_portal), end = has(B.end_portal), gate = has(B.end_gateway), sift = has(B.sift_portal);
+    if (!nether && !end && !gate && !sift) {
       this.portalCooldown = false;
       if (this.portalT) { this.portalT = 0; G.ui.portalOverlay(0); }
       return;
@@ -577,7 +578,7 @@ export class Player {
       this.portalCooldown = true;
       this.portalT = 0;
       G.ui.portalOverlay(0);
-      G.game.travel(G.dim === 'nether' ? 'overworld' : 'nether', 'portal');
+      G.game.travel(sift ? (G.dim === 'sift' ? 'overworld' : 'sift') : G.dim === 'nether' ? 'overworld' : 'nether', 'portal');
     }
   }
 
@@ -613,7 +614,7 @@ export class Player {
       // Seen from outside: find what the finger is on as the camera sees it, then reach for that from
       // your own eyes
       const far = 40;
-      const hit = raycast(G.world, c.x, c.y, c.z, tmpV.x, tmpV.y, tmpV.z, far, (id) => id !== B.water && id !== B.lava && id !== B.nether_portal && id !== B.end_portal);
+      const hit = raycast(G.world, c.x, c.y, c.z, tmpV.x, tmpV.y, tmpV.z, far, (id) => id !== B.water && id !== B.lava && id !== B.nether_portal && id !== B.end_portal && id !== B.ichor && id !== B.sift_portal);
       const mob = G.entities.pickMob(c.x, c.y, c.z, tmpV.x, tmpV.y, tmpV.z, far);
       const pl = G.net ? G.net.pickPlayer(c.x, c.y, c.z, tmpV.x, tmpV.y, tmpV.z, far) : null;
       let t = hit ? hit.dist + 0.02 : far;
@@ -636,7 +637,7 @@ export class Player {
     if (!fingerAim || input.aim) {
       const r = this.pickRay(input);
       const reach = this.creative ? 6 : 5;
-      const hit = raycast(w, r.ox, r.oy, r.oz, r.dx, r.dy, r.dz, reach, (id) => id !== B.water && id !== B.lava && id !== B.nether_portal && id !== B.end_portal);
+      const hit = raycast(w, r.ox, r.oy, r.oz, r.dx, r.dy, r.dz, reach, (id) => id !== B.water && id !== B.lava && id !== B.nether_portal && id !== B.end_portal && id !== B.ichor && id !== B.sift_portal);
       let mobHit = G.entities.pickMob(r.ox, r.oy, r.oz, r.dx, r.dy, r.dz, reach - 1.5);
       // other players can always be hit
       const pl = G.net ? G.net.pickPlayer(r.ox, r.oy, r.oz, r.dx, r.dy, r.dz, reach - 1.5) : null;
@@ -1025,6 +1026,12 @@ export class Player {
     if (it.egg) return useEgg(this, held, t);
     if (held.id === ID.flint_and_steel) return this.ignite(t);
     if (held.id === ID.bucket || held.id === ID.water_bucket || held.id === ID.lava_bucket) return this.useBucket(held);
+    // (1.12.10) an echo shard held to an empty frame of reinforced deepslate opens the way to the Sift
+    if (held.id === ID.echo_shard) {
+      if (!t || !G.openSiftPortal) return false;
+      if (G.openSiftPortal(t, this)) { if (!this.creative) { this.inv.consumeHeld(); G.ui.invChanged(); } swingHand(); this.useCd = 0.5; }
+      return true;
+    }
     if (held.id === ID.shade_eye) {
       if (t && t.id === B.end_portal_frame) return this.fillFrame(t);
       if (G.dim !== 'overworld') { this.hint('The eye has nowhere to fly here'); return true; }
@@ -1383,7 +1390,7 @@ export class Player {
       if (this.witherTick >= 2) { this.witherTick = 0; this.invul = 0; this.hurt(1, null, null, 'wither'); }
     }
     if (this.effects.slow > 0) this.effects.slow = Math.max(0, this.effects.slow - dt);
-    for (const k of ['haste', 'speed', 'jump', 'resistance', 'strength']) if (this.effects[k] > 0) this.effects[k] = Math.max(0, this.effects[k] - dt);
+    for (const k of ['haste', 'speed', 'jump', 'resistance', 'strength', 'darkness']) if (this.effects[k] > 0) this.effects[k] = Math.max(0, this.effects[k] - dt);
     if (this.effects.regen > 0) {
       const lv = this.lv('regen');
       this.effects.regen = Math.max(0, this.effects.regen - dt);
@@ -1621,7 +1628,7 @@ export class Player {
     // what the camera is in: water and lava are seen through from inside
     if (outside) {
       const id = G.world.getBlock(Math.floor(cam.position.x), Math.floor(cam.position.y), Math.floor(cam.position.z));
-      this.camInWater = id === B.water; this.camInLava = id === B.lava;
+      this.camInWater = wet(id); this.camInLava = id === B.lava;
     } else { this.camInWater = this.headInWater; this.camInLava = this.headInLava; }
     const fov = G.settings.fov * (1 + this.fovKick * 0.12) * (this.camInWater ? 0.9 : 1) * (1 - this.scope * (1 - SCOPE_ZOOM));
     if (Math.abs(cam.fov - fov) > 0.01) { cam.fov = fov; cam.updateProjectionMatrix(); }

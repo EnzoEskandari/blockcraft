@@ -127,6 +127,24 @@ const AIRBASE = {
 export const UPDATES = [
   {
     // a small update: it keeps the Arsenal picture
+    version: '1.12.10', name: 'The Deep Dark & the Sift', date: '2026-12-12',
+    splashes: ['Shh!', 'Sneak!', 'It can hear you!', 'Sculk!', 'Echo shards!', 'The Warden!', 'Blub!', 'Squishy!', 'The tide is turning!', 'Otherworldly!', 'Ichor!', 'Get to the chopper!'],
+    scene: AIRBASE,
+    notes: [
+      'The Deep Dark: deep down in the deepslate, in land nobody has explored yet, whole cave systems are overgrown with sculk. Sculk sensors click when they hear you walk, break a block or put one down. Sneaking makes no sound.',
+      'Sculk shriekers scream when you make a noise near them, and bring on Darkness: the world fades nearly black and back for a few seconds. Set them off four times and the Warden climbs out of the ground.',
+      'The Warden is blind, but it hears every footstep and smells anyone who comes close, and the more noise you make the angrier it gets. Its punch can kill in two hits, and if it cannot reach you it fires a sonic boom straight through walls and armour. Leave it in peace for a minute and it digs back down.',
+      'Ancient Cities lie in the Deep Dark: great dark halls of deepslate bricks with ruined houses, chests of loot and shriekers everywhere. At the heart of each stands a huge frame of reinforced deepslate.',
+      'Echo shards are in the cities\' chests. Use one on the frame and it opens a doorway to the Sift, a new dimension.',
+      'The Sift is a salmon-pink land of living sculk, with teal sprouts, tall pale trees with glowing canopies, and pools of blue ichor you can swim in. It has three lands: Singer\'s Meadow, Lullaby Hills, and Humbler Huskland, where the bones of huge husks lie half buried in the sand.',
+      'Instead of day and night, the Sift has tides that change the sky: the clear teal Flow Tide, the dim violet Endure Tide and the warm rose Thrive Tide.',
+      'Blubs live in the Sift: small, soft, glowing, rabbit-like creatures that hop about, squeak and bathe in ichor. Nothing can hurt them. They are blue by the ichor, pink in the meadows and hills, and sandy in the Huskland.',
+      'Eight new achievements, and spawn eggs for the Warden and the Blub in Creative.',
+      'The Sift is being made from what Mojang has shown so far (it comes to Minecraft in 2027), so it will grow as more is revealed.',
+    ],
+  },
+  {
+    // a small update: it keeps the Arsenal picture
     version: '1.12.9', name: 'Bed Wars, Properly', date: '2026-12-09',
     splashes: ['Protect the bed!', 'Bridge it!', 'Final kill!', 'Diamonds!', 'Iron Forge!', 'Sharpened Swords!', 'It\'s a trap!', 'Emeralds in the middle!', 'Rush!', 'No guns!', 'Get to the chopper!', 'Fox two!'],
     scene: AIRBASE,

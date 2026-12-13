@@ -4,14 +4,16 @@ import { B, BLOCKS } from './blocks.js';
 import { fbm2, hash3, mulberry32 } from './noise.js';
 import { CS, CH } from './constants.js';
 
-export const DIMS = ['overworld', 'nether', 'end'];
+// (1.12.10: the Sift, reached from the heart of an Ancient City: sift.js)
+export const DIMS = ['overworld', 'nether', 'end', 'sift'];
 
 // Nether biomes (numbered apart from the overworld ones)
 // (1.10 added four more, numbered clear of the overworld's: they are made only in land first seen with
 // generator 5 or later)
 export const NB = { WASTES: 20, CRIMSON: 21, WARPED: 22, SOUL: 23, BASALT: 24, END: 30, OBSIDIAN: 40, FUNGAL: 41, ASH: 42, QUARTZ: 43 };
 export const DIM_BIOME_NAMES = { 20: 'Nether Wastes', 21: 'Crimson Forest', 22: 'Warped Forest', 23: 'Soul Sand Valley', 24: 'Basalt Deltas', 30: 'The End',
-  40: 'Obsidian Spires', 41: 'Fungal Caverns', 42: 'Ashen Forest', 43: 'Quartz Gardens' };
+  40: 'Obsidian Spires', 41: 'Fungal Caverns', 42: 'Ashen Forest', 43: 'Quartz Gardens',
+  50: "Singer's Meadow", 51: 'Lullaby Hills', 52: 'Humbler Huskland' };   // (the Sift's: siftland.js)
 
 export const NETHER_LAVA = 31;   // the lava sea
 export const END_SPAWN = { x: 100, y: 49, z: 0 };   // the obsidian platform players arrive on
@@ -379,9 +381,10 @@ export function nearestStronghold(world, x, z) {
 
 // ---------------------------------------------------------------- nether portals
 // Is (x, y, z) inside an empty obsidian frame? Returns the portal's blocks or null.
-export function findPortalFrame(world, x, y, z) {
+// (`frameId`: the Sift's doorway is framed in reinforced deepslate instead)
+export function findPortalFrame(world, x, y, z, frameId = B.obsidian) {
   const air = (id) => id === 0 || id === B.fire;
-  const obs = (id) => id === B.obsidian;
+  const obs = (id) => id === frameId;
   for (const axis of [0, 1]) {
     const dx = axis === 0 ? 1 : 0, dz = axis === 1 ? 1 : 0;
     const g = (a, yy) => world.getBlock(x + dx * a, yy, z + dz * a);
@@ -413,11 +416,11 @@ export function findPortalFrame(world, x, y, z) {
 }
 
 // Every portal block connected to (x, y, z)
-export function portalCells(world, x, y, z) {
+export function portalCells(world, x, y, z, id = B.nether_portal) {
   const out = [], seen = new Set([`${x},${y},${z}`]), q = [[x, y, z]];
   while (q.length && out.length < 500) {
     const [a, b, c] = q.pop();
-    if (world.getBlock(a, b, c) !== B.nether_portal) continue;
+    if (world.getBlock(a, b, c) !== id) continue;
     out.push([a, b, c]);
     for (const [dx, dy, dz] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) {
       const k = `${a + dx},${b + dy},${c + dz}`;
@@ -428,14 +431,14 @@ export function portalCells(world, x, y, z) {
 }
 
 // A portal block near (x, y, z) in loaded chunks, to arrive through
-export function findNearbyPortal(world, x, y, z, r) {
+export function findNearbyPortal(world, x, y, z, r, id = B.nether_portal) {
   let best = null, bd = Infinity;
   for (let dx = -r; dx <= r; dx++) for (let dz = -r; dz <= r; dz++) {
     const c = world.getChunk((x + dx) >> 4, (z + dz) >> 4);
     if (!c) continue;
     for (let yy = 2; yy < CH - 2; yy++) {
-      if (world.getBlock(x + dx, yy, z + dz) !== B.nether_portal) continue;
-      if (world.getBlock(x + dx, yy - 1, z + dz) === B.nether_portal) continue;   // the bottom block
+      if (world.getBlock(x + dx, yy, z + dz) !== id) continue;
+      if (world.getBlock(x + dx, yy - 1, z + dz) === id) continue;   // the bottom block
       const d = dx * dx + dz * dz + (yy - y) * (yy - y) * 0.25;
       if (d < bd) { bd = d; best = { x: x + dx, y: yy, z: z + dz }; }
     }
@@ -444,7 +447,7 @@ export function findNearbyPortal(world, x, y, z, r) {
 }
 
 // Builds a 4x5 obsidian portal at a safe spot near (x, z); returns where to stand
-export function buildPortal(world, x, y, z, set) {
+export function buildPortal(world, x, y, z, set, frame = B.obsidian, portal = B.nether_portal) {
   const isAir = (xx, yy, zz) => { const id = world.getBlock(xx, yy, zz); return id === 0 || BLOCKS[id].replaceable && id !== B.lava; };
   const solid = (xx, yy, zz) => world.isSolid(xx, yy, zz) && world.getBlock(xx, yy, zz) !== B.lava;
   let spot = null;
@@ -468,14 +471,14 @@ export function buildPortal(world, x, y, z, set) {
     // nowhere to stand: make a platform in the open
     spot = { x, y: Math.max(40, Math.min(CH - 12, y)), z };
     for (let a = -2; a <= 3; a++) for (let b = -2; b <= 2; b++) {
-      set(spot.x + a, spot.y - 1, spot.z + b, B.obsidian);
+      set(spot.x + a, spot.y - 1, spot.z + b, frame);
       for (let h = 0; h < 5; h++) set(spot.x + a, spot.y + h, spot.z + b, 0);
     }
   }
   const { x: sx, y: sy, z: sz } = spot;
   for (let a = -1; a <= 2; a++) for (let h = -1; h <= 3; h++) {
-    const frame = a === -1 || a === 2 || h === -1 || h === 3;
-    set(sx + a, sy + h, sz, frame ? B.obsidian : B.nether_portal, 0);
+    const rimCell = a === -1 || a === 2 || h === -1 || h === 3;
+    set(sx + a, sy + h, sz, rimCell ? frame : portal, 0);
   }
   return { x: sx + 0.5, y: sy, z: sz + 0.5 };
 }

@@ -5,7 +5,7 @@
 // slopes (now and then climbing out to the surface as a sloping entrance), branches, and sometimes opens
 // into a room. Big caverns open up deep down. Below y 31 the stone turns to deepslate, and ores are spread
 // the way Minecraft 1.18 spreads them, with its heights squeezed into this world's (0 to 127, sea at 62).
-import { mulberry32, hash3 } from './noise.js';
+import { mulberry32, hash3, Simplex } from './noise.js';
 import { B } from './blocks.js';
 import { CS, CH, SEA, BIOME } from './constants.js';
 
@@ -244,4 +244,57 @@ function touchesAir(blocks, x, y, z) {
   return blocks[i + 256] === 0 || blocks[i - 256] === 0
     || (x > 0 && blocks[i - 1] === 0) || (x < 15 && blocks[i + 1] === 0)
     || (z > 0 && blocks[i - 16] === 0) || (z < 15 && blocks[i + 16] === 0);
+}
+
+// ---------------------------------------------------------------- the Deep Dark (1.12.10)
+// Wide stretches of the deepslate layer are the Deep Dark: sculk grows over the floors and walls of its caves,
+// with sculk sensors and shriekers here and there (deepdark.js makes them listen), and an Ancient City may lie
+// in it (structures.js). Only land first seen from 1.12.10 on (generator 6) has it.
+export const DARK_GEN = 6;
+export const DARK_TOP = 30;    // (the deepslate layer, above the lava of the lowest caves)
+export const DARK_BOTTOM = 9;
+const DARK_AT = 0.2;
+export function darkNoise(world, x, z) {
+  if (!world._dark) world._dark = new Simplex(mulberry32((world.seed ^ 0xdeed0a) >>> 0));
+  const n = world._dark;
+  return n.noise2(x * 0.0042, z * 0.0042) * 0.82 + n.noise2(x * 0.021 + 31, z * 0.021 - 7) * 0.18;
+}
+// How far into the Deep Dark a column is: 0 outside it, 1 well inside
+export function deepDark(world, x, z) {
+  if (world.dim !== 'overworld' || world.empty || world.genAt(x >> 4, z >> 4) < DARK_GEN) return 0;
+  const t = (darkNoise(world, x, z) - DARK_AT) / 0.1;
+  return t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
+}
+// Is (x, y, z) down in the Deep Dark?
+export const inDeepDark = (world, x, y, z) => y <= DARK_TOP + 2 && y >= DARK_BOTTOM - 2 && deepDark(world, Math.floor(x), Math.floor(z)) > 0.3;
+
+const SCULKABLE = new Set([B.stone, B.deepslate, B.tuff, B.granite, B.diorite, B.andesite, B.cobbled_deepslate, B.gravel, B.dirt]);
+export function sculkPass(world, chunk) {
+  const blocks = chunk.blocks, x0 = chunk.cx * CS, z0 = chunk.cz * CS, seed = world.seed;
+  for (let lz = 0; lz < CS; lz++) for (let lx = 0; lx < CS; lx++) {
+    const x = x0 + lx, z = z0 + lz;
+    const f = deepDark(world, x, z);
+    if (f <= 0) continue;
+    for (let y = DARK_BOTTOM; y <= DARK_TOP; y++) {
+      const i = (y << 8) | (lz << 4) | lx;
+      if (!SCULKABLE.has(blocks[i])) continue;
+      const up = blocks[i + 256], down = blocks[i - 256];
+      const r = hash3(seed ^ 0x5c01c, x, y, z);
+      if (up === 0) {
+        // a floor: mostly sculk, and now and then a sensor or a shrieker growing out of it
+        if (r >= 0.92 * f) continue;
+        blocks[i] = B.sculk;
+        if (blocks[i + 512] !== 0) continue;
+        const r2 = hash3(seed ^ 0x5e45, x, y, z);
+        if (r2 < 0.016 * f) blocks[i + 256] = B.sculk_sensor;
+        else if (r2 < 0.024 * f) {
+          blocks[i + 256] = B.sculk_shrieker;
+          if (!chunk.meta) chunk.meta = new Uint8Array(CS * CS * CH);
+          chunk.meta[i + 256] = 1;   // (it grew here: it can call the Warden)
+        }
+      } else if (down === 0 || (lx > 0 && blocks[i - 1] === 0) || (lx < 15 && blocks[i + 1] === 0) || (lz > 0 && blocks[i - 16] === 0) || (lz < 15 && blocks[i + 16] === 0)) {
+        if (r < 0.5 * f) blocks[i] = B.sculk;   // a wall or a roof
+      }
+    }
+  }
 }

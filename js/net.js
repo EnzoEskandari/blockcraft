@@ -240,7 +240,7 @@ export class Avatar {
 }
 
 // What this page knows how to do (the server's MIN_PAGE)
-export const CAPS = 18;   // (18 knows Bed Wars' shops and upgrades, 17 Bed Wars, 16 helicopters)
+export const CAPS = 19;   // (19 knows the Deep Dark and the Sift, 18 Bed Wars' shops and upgrades, 17 Bed Wars, 16 helicopters)
 // ---------------------------------------------------------------- session
 export class Net {
   constructor(role, name) {

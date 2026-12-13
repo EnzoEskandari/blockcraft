@@ -1201,6 +1201,94 @@ Object.assign(PAINTERS, {
   quartz_pillar_top: (p) => p.each((x, y) => { const d = Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5)); return d > 6 ? jit([206, 196, 186], 4, p.r) : jit([238, 232, 224], 4, p.r); }),
 });
 
+// (1.12.10) The Deep Dark and the Sift
+// Sculk: near-black teal flesh with darker veins and a few pale cyan specks that seem to glow
+function sculkTex(p, base, vein, spark, sparks) {
+  const n = vnoise(p.r, 4), vor = voronoi(p.r, 9);
+  p.each((x, y) => {
+    const c = vor(x, y);
+    if (c.d2 - c.d1 < 0.7) return jit(vein, 4, p.r);
+    return jit(mix(base, sh(base, 1.35), n(x, y)), 5, p.r);
+  });
+  for (let k = 0; k < sparks; k++) p.set(Math.floor(p.r() * 16), Math.floor(p.r() * 16), jit(spark, 14, p.r));
+}
+const SCULK = [14, 40, 48], SCULK_V = [6, 20, 26], SCULK_S = [40, 200, 210];
+Object.assign(PAINTERS, {
+  sculk: (p) => sculkTex(p, SCULK, SCULK_V, SCULK_S, 7),
+  sculk_sensor_top: (p) => {
+    sculkTex(p, SCULK, SCULK_V, SCULK_S, 3);
+    for (let y = 5; y <= 10; y++) for (let x = 5; x <= 10; x++) p.set(x, y, jit([18, 120, 140], 10, p.r));
+    for (let y = 6; y <= 9; y++) for (let x = 6; x <= 9; x++) p.set(x, y, jit([60, 220, 230], 14, p.r));
+  },
+  sculk_sensor_side: (p) => p.each((x, y) => (y < 8 ? [0, 0, 0, 0] : y === 8 ? jit([30, 150, 160], 10, p.r) : jit(p.r() < 0.12 ? SCULK_S : SCULK, 5, p.r))),
+  sculk_tendril: (p) => p.each((x, y) => jit(y % 3 === 0 ? [140, 250, 250] : [40, 190, 200], 12, p.r)),
+  sculk_shrieker_top: (p) => p.each((x, y) => {
+    const d = Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5));
+    if (d < 3) return jit([210, 230, 214], 10, p.r);                 // (the throat, pale as bone)
+    if (d < 4.5) return jit([20, 44, 50], 4, p.r);
+    return jit((x + y) % 4 === 0 ? [228, 226, 204] : [196, 196, 176], 8, p.r);
+  }),
+  sculk_shrieker_side: (p) => p.each((x, y) => (y < 8 ? [0, 0, 0, 0] : y < 10 ? jit([200, 200, 180], 8, p.r) : jit(p.r() < 0.1 ? SCULK_S : SCULK, 5, p.r))),
+  sculk_shrieker_jaw: (p) => p.each((x, y) => jit(y % 4 === 1 ? [238, 236, 216] : (x + y) % 5 === 0 ? [150, 150, 136] : [208, 206, 186], 8, p.r)),
+  reinforced_deepslate_side: (p) => {
+    deepslate(p);
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      if (x < 2 || x > 13) p.set(x, y, jit([210, 204, 180], 10, p.r));     // (bone ribs up the sides)
+      else if (y < 2 || y > 13) p.set(x, y, jit([44, 44, 52], 4, p.r));
+    }
+    for (let y = 3; y <= 12; y += 3) { p.set(1, y, [120, 116, 100]); p.set(14, y, [120, 116, 100]); }
+  },
+  reinforced_deepslate_top: (p) => {
+    deepslate(p);
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      const d = Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5));
+      if (d > 6) p.set(x, y, jit([206, 200, 176], 10, p.r));
+      else if (d < 2.5) p.set(x, y, jit([28, 70, 78], 6, p.r));
+    }
+  },
+  // the doorway to the Sift: a slow swirl of teal and rose
+  sift_portal: (p) => {
+    const n = vnoise(p.r, 4);
+    p.each((x, y) => {
+      const v = (Math.sin((x - y) * 0.8 + n(x, y) * 7) + 1) / 2;
+      const c = mix([30, 150, 160], [240, 150, 170], v);
+      return [c[0], c[1], c[2], 200];
+    });
+  },
+  // Sift sculk: living and healthy, salmon to rose, with paler threads
+  sift_sculk_top: (p) => {
+    const n = vnoise(p.r, 5), vor = voronoi(p.r, 10);
+    p.each((x, y) => {
+      const c = vor(x, y);
+      if (c.d2 - c.d1 < 0.6) return jit([246, 196, 176], 8, p.r);
+      return jit(mix([206, 104, 96], [236, 140, 120], n(x, y)), 7, p.r);
+    });
+  },
+  sift_sculk: (p) => {
+    const n = vnoise(p.r, 4);
+    p.each((x, y) => jit(mix([168, 78, 76], [204, 110, 100], n(x, y)), 7, p.r));
+    for (let k = 0; k < 6; k++) p.set(Math.floor(p.r() * 16), Math.floor(p.r() * 16), [240, 190, 170]);
+  },
+  sift_leaves: (p) => p.each(() => {
+    if (p.r() < 0.16) return [0, 0, 0, 0];
+    if (p.r() < 0.08) return [190, 255, 240, 255];     // (glowing spores)
+    const f = 0.7 + p.r() * 0.45;
+    return [40 * f, 170 * f, 160 * f, 255];
+  }),
+  sift_sprouts: (p) => {
+    p.clear();
+    for (let k = 0; k < 7; k++) {
+      const x = 1 + Math.floor(p.r() * 14), h = 5 + Math.floor(p.r() * 9);
+      for (let y = 15; y > 15 - h; y--) p.set(x + (y < 15 - h / 2 && k % 2 ? 1 : 0), y, jit([40, 180, 168], 14, p.r));
+      p.set(x, 15 - h, [170, 250, 236]);
+    }
+  },
+  ichor: (p) => {
+    const n = vnoise(p.r, 4);
+    p.each((x, y) => { const c = jit(mix([40, 140, 220], [120, 220, 255], n(x, y)), 6, p.r); return [c[0], c[1], c[2], 200]; });
+  },
+});
+
 // ---------------------------------------------------------------- depth
 // Some tiles were painted nearly flat (wool, terracotta, the blocks of metal and gems, snow, the darker
 // planks) and looked dull. In 1.10.4 they were given some depth: the painting is left as it was and
@@ -1804,6 +1892,7 @@ const ITEM_ART = {
   bow: ['bow', { O: OUT, ...STICK, W: [222, 222, 222] }],
   flint_and_steel: ['flint_and_steel', { O: OUT, I: [176, 176, 176], F: [64, 64, 66] }],
   emerald: ['gem', pal3([60, 206, 96], [26, 140, 60], [180, 255, 200], { O: [10, 70, 30] })],
+  echo_shard: ['gem', pal3([30, 110, 124], [14, 62, 74], [150, 240, 236], { O: [4, 24, 30] })],
   wheat_seeds: ['seeds', { O: [60, 90, 20], S: [110, 160, 50] }],
   wheat: ['wheat', { Y: [220, 190, 70], G: [160, 128, 40], S: [190, 168, 60] }],
   bread: ['bread', { O: [90, 50, 20], H: [200, 140, 60], L: [232, 182, 102], h: [150, 100, 40] }],

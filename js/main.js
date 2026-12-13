@@ -22,6 +22,8 @@ import { rollLoot, treasureFor } from './structures.js';
 import { hash3 } from './noise.js';
 import { Net, serverURL } from './net.js';
 import './dimmobs.js';
+import { tickDeepDark, applyDarkness } from './deepdark.js';
+import { tickSift } from './sift.js';
 import { itemShape } from './itemmodels.js';
 import { tickWarheads, clearWarheads, carveWaiting } from './warheads.js';
 import { tickWatch, stopWatch } from './watch.js';
@@ -312,6 +314,7 @@ function onBlockChange(x, y, z, oldId, newId) {
   if (w.empty && G.worldMeta.kind === 'bedwars') bwBlockChanged(x, y, z, oldId);
   S.updates.push(x, y, z);
   if (newId === B.charred_skull_block) summonWither(w, x, y, z);
+  if (G.vibe && y < 72) G.vibe(x + 0.5, y + 0.5, z + 0.5, 'block');   // (sculk and the Warden hear it: deepdark.js)
   // any change can start, stop or turn a flow: the liquid here and next to it takes another look
   scheduleLiquid(w, x, y, z);
   for (const [dx, dy, dz] of NEIGHBORS6) scheduleLiquid(w, x + dx, y + dy, z + dz);
@@ -1113,8 +1116,11 @@ export const Game = {
     const p = G.player, meta = G.worldMeta;
     let arrival, pos;
     if (how === 'portal') {
-      const f = to === 'nether' ? 1 / 8 : 8;
+      // (the Sift lies alongside the overworld, block for block; the Nether is eight times smaller)
+      const sift = to === 'sift' || G.dim === 'sift';
+      const f = sift ? 1 : to === 'nether' ? 1 / 8 : 8;
       arrival = { type: 'portal', x: Math.floor(p.pos.x * f), y: Math.floor(Math.max(to === 'nether' ? 34 : 50, Math.min(CH - 12, p.pos.y))), z: Math.floor(p.pos.z * f) };
+      if (sift) arrival.kind = 'sift';
       pos = { x: arrival.x + 0.5, y: arrival.y, z: arrival.z + 0.5 };
     } else if (how === 'end') {
       arrival = { type: 'end' };
@@ -1624,7 +1630,7 @@ export const Game = {
   },
 };
 
-const DIM_TITLE = { nether: 'Entering the Nether', end: 'Entering the End', overworld: 'Returning to the Overworld' };
+const DIM_TITLE = { nether: 'Entering the Nether', end: 'Entering the End', sift: 'Entering the Sift', overworld: 'Returning to the Overworld' };
 const dimKey = (id, dim) => (dim && dim !== 'overworld' ? `${id}~${dim}` : id);
 
 // Worlds from before the Caves & Ores update keep their old caves and ores wherever anyone had been: every
@@ -1719,8 +1725,10 @@ function arrive(a) {
   const w = G.world, p = G.player;
   const set = (x, y, z, id, m = 0) => w.setBlock(x, y, z, id, m);
   if (a.type === 'portal') {
-    const found = findNearbyPortal(w, a.x, a.y, a.z, G.dim === 'nether' ? 16 : 32);
-    const spot = found ? { x: found.x + 0.5, y: found.y, z: found.z + 0.5 } : buildPortal(w, a.x, a.y, a.z, set);
+    // (through the Sift's doorways: they come out at one of their own, in a frame of reinforced deepslate)
+    const sift = a.kind === 'sift';
+    const found = findNearbyPortal(w, a.x, a.y, a.z, G.dim === 'nether' ? 16 : 32, sift ? B.sift_portal : B.nether_portal);
+    const spot = found ? { x: found.x + 0.5, y: found.y, z: found.z + 0.5 } : sift ? buildPortal(w, a.x, G.dim === 'sift' ? Math.max(a.y, w.column(a.x, a.z).h + 1) : a.y, a.z, set, B.reinforced_deepslate, B.sift_portal) : buildPortal(w, a.x, a.y, a.z, set);
     p.pos = { ...spot };
     p.portalCooldown = true;
   } else if (a.type === 'end') {
@@ -2247,6 +2255,7 @@ function frame(dt) {
       tickFrost();
     }
     tickBeacons(dt);
+    tickDeepDark(frozen ? 0 : dt);
     tickPlates();
     G.adv.tick(dt);
     updateSigns(dt);
@@ -2291,7 +2300,9 @@ function frame(dt) {
       }
     }
   }
+  tickSift(dt);
   updateSky(G.time, paused || frozen ? 0 : dt, G.player.camInWater, G.player.camInLava);
+  applyDarkness(dt);
   G.ui.update(dt);
   drawLeads();
   render();

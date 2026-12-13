@@ -107,6 +107,7 @@ uniform float uFogFar;
 uniform float uAlphaTest;
 uniform float uGamma;
 uniform float uAmbient;
+uniform float uDark;
 uniform vec3 uSkyLight;
 uniform vec3 uSunLight;
 uniform vec3 uSunDir;
@@ -327,6 +328,7 @@ void main() {
   vec3 blkPart = curve(blk) * lamp * vS.z * vec3(1.1, 0.96, 0.8);
   vec3 lc = 1.0 - (1.0 - min(skyPart, 1.0)) * (1.0 - min(blkPart, 1.0));
   lc = uAmbient + (1.0 - uAmbient) * lc;
+  lc *= 1.0 - uDark;   // (the Warden's Darkness: everything fades, lamps too)
   if (lava) lc = vec3(0.96 + 0.06 * sin(uTime * 1.1 + (vUv.x + vUv.y) * 6.2832));   // lava glows by itself
   else if (vS.w > 0.5) lc = max(lc, vec3(0.97));   // and so does anything that shines
   vec3 col = c.rgb * vCol * lc;
@@ -573,6 +575,7 @@ export function initRenderer(container) {
     uWaterLayer: { value: TEX.water },
     uLavaLayer: { value: TEX.lava },
     uAmbient: { value: 0.22 },
+    uDark: { value: 0 },
     uSunDir: { value: new THREE.Vector3(0, 1, 0) },
     uDirK: { value: 0 },
     uSkyLight: { value: new THREE.Color(1, 1, 1) },
@@ -1620,14 +1623,16 @@ const DIM_LOOK = {
   overworld: { ambient: 0.22 },   // the darkest cave is dark, not black
   nether: { ambient: 0.32, fog: new THREE.Color(0.2, 0.03, 0.02), near: 0.25, far: 0.75 },
   end: { ambient: 0.28, fog: new THREE.Color(0.06, 0.04, 0.09), near: 0.4, far: 0.95, sky: new THREE.Color(0.05, 0.03, 0.08) },
+  // (the Sift's colours change with its tides: sift.js keeps G.siftLook up to date)
+  sift: { ambient: 0.3, fog: new THREE.Color(0.55, 0.62, 0.66), near: 0.45, far: 0.95, sky: new THREE.Color(0.3, 0.55, 0.62), daylight: 0.85 },
 };
 
 export function updateSky(time, dt, underwater, inLava) {
-  const look = DIM_LOOK[G.dim || 'overworld'];
+  const look = (G.dim === 'sift' && G.siftLook) || DIM_LOOK[G.dim || 'overworld'];
   R.shared.uAmbient.value = look.ambient;
-  if (G.dim === 'nether' || G.dim === 'end') {
+  if (G.dim === 'nether' || G.dim === 'end' || G.dim === 'sift') {
     // no sun, moon or weather; a fixed dim light and thick coloured fog
-    G.daylight = G.dim === 'end' ? 0.55 : 0;
+    G.daylight = look.daylight ?? (G.dim === 'end' ? 0.55 : 0);
     const su = R.skyUniforms;
     const skyCol = look.sky || look.fog;
     su.uTop.value.copy(skyCol); su.uHorizon.value.copy(look.fog); su.uSunset.value = 0; su.uHalo.value = 0;
@@ -1756,7 +1761,7 @@ export function render() {
       if (gl.getError() !== gl.NO_ERROR) { R.shadowBroken = true; console.warn('Blockcraft: the shadow shader would not draw here; shadows are off.'); applyGraphics(); }
     }
   }
-  const want = shadows && sh.uDirK.value > 0.02 && G.dim !== 'nether' && G.dim !== 'end';
+  const want = shadows && sh.uDirK.value > 0.02 && G.dim !== 'nether' && G.dim !== 'end' && G.dim !== 'sift';
   if (want) sunShadows(); else { S.drawn = false; S.part = -1; }
   sh.uShadowOn.value = want && S.drawn ? 1 : 0;
   updateLamp(R.frameDt || 0, R.gfx.shadows !== 'off' && R.lamp.tile > 0 && G.state === 'playing');

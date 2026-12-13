@@ -312,6 +312,9 @@ const MOB = {
   strider: (d, t) => voice(d, t, { dur: 0.36, vol: 0.3, wave: 'triangle', pitch: [[0, 520], [0.5, 720], [1, 560]], trem: [18, 0.5], vib: [18, 30], formants: [[900, 3, 1], [1900, 4, 0.6]], attack: 0.02, release: 0.12 }),
   clamper: (d, t) => { noise(d, t, 0.2, 'bandpass', 1200, 4, 0.3); tone(d, t, 0.15, 'triangle', 300, 420, 0.15); },
   dragon: (d, t) => { noise(d, t, 1.8, 'lowpass', 600, 1, 0.8, 90); tone(d, t, 1.6, 'sawtooth', 70, 45, 0.5, 400); },
+  // (1.12.10) the Warden's deep, wet growl, and a blub's squeak
+  warden: (d, t) => { voice(d, t, { dur: 1.1, vol: 0.55, pitch: [[0, 58], [0.4, 70], [1, 44]], rough: [22, 0.9], breath: 0.45, formants: [[260, 3, 1], [620, 4, 0.5], [1500, 6, 0.12]], attack: 0.1, release: 0.4 }); noise(d, t, 0.9, 'lowpass', 300, 1, 0.4, 90); },
+  blub: (d, t) => { voice(d, t, { dur: 0.16, vol: 0.28, wave: 'triangle', pitch: [[0, 900], [0.5, 1500], [1, 1100]], formants: [[1400, 3, 1], [2800, 5, 0.4]], attack: 0.01, release: 0.06 }); tone(d, t + 0.05, 0.06, 'sine', 600, 300, 0.1); },
 };
 
 export function sfx(name, pos, opts = {}) {
@@ -396,6 +399,23 @@ export function sfx(name, pos, opts = {}) {
     case 'cast': noise(d, t, 0.2, 'highpass', 1800, 1, 0.25, 4000); break;
     case 'bite': noise(d, t, 0.3, 'lowpass', 1500, 0.8, 0.45, 500); tone(d, t, 0.1, 'sine', 500, 300, 0.2); break;
     case 'load': noise(d, t, 0.08, 'bandpass', 900, 3, 0.4); tone(d, t + 0.05, 0.08, 'square', 300, 240, 0.15, 900); break;
+    // (1.12.10) the Deep Dark
+    case 'sculk_click': for (let i = 0; i < 3; i++) noise(d, t + i * 0.05, 0.03, 'bandpass', 1800 + i * 400, 6, 0.4); tone(d, t, 0.25, 'sine', 330, 520, 0.12); break;
+    case 'shriek': {
+      // a long rising scream that wavers, with breath in it
+      const o = tone(d, t, 2.2, 'sawtooth', 380, 900, 0.32, 3200); const l = ctx.createOscillator(), lg = ctx.createGain(); l.frequency.value = 11; lg.gain.value = 60; l.connect(lg); lg.connect(o.frequency); l.start(t); l.stop(t + 2.25);
+      noise(d, t, 2.2, 'bandpass', 2200, 2, 0.35, 3600); break;
+    }
+    case 'heartbeat': tone(d, t, 0.12, 'sine', 70, 48, 0.7); tone(d, t + 0.22, 0.14, 'sine', 62, 42, 0.55); break;
+    case 'warden_sniff': for (let i = 0; i < 3; i++) noise(d, t + i * 0.18, 0.12, 'bandpass', 900, 2, 0.5, 600); break;
+    case 'warden_emerge': for (let i = 0; i < 14; i++) noise(d, t + i * 0.42 + Math.random() * 0.1, 0.25, 'lowpass', 500, 0.8, 0.7, 120); tone(d, t, 6, 'sawtooth', 40, 55, 0.25, 220); break;
+    case 'warden_dig': for (let i = 0; i < 10; i++) noise(d, t + i * 0.45, 0.25, 'lowpass', 450, 0.8, 0.6, 110); break;
+    case 'warden_roar': voice(d, t, { dur: 2, vol: 0.8, pitch: [[0, 70], [0.3, 110], [1, 50]], rough: [30, 1], breath: 0.7, formants: [[300, 2, 1], [700, 3, 0.6], [1600, 5, 0.2]], attack: 0.15, release: 0.6 }); break;
+    case 'warden_hit': noise(d, t, 0.25, 'lowpass', 900, 0.8, 1, 120); tone(d, t, 0.2, 'sine', 90, 40, 0.6); break;
+    case 'warden_near': voice(d, t, { dur: 2.5, vol: 0.5, pitch: [[0, 45], [0.5, 60], [1, 38]], rough: [18, 0.9], breath: 0.6, formants: [[220, 2, 1], [520, 3, 0.4]], attack: 0.5, release: 1 }); break;
+    case 'sonic_charge': tone(d, t, 1.7, 'sine', 120, 900, 0.3); noise(d, t, 1.7, 'bandpass', 600, 3, 0.25, 3000); break;
+    case 'sonic_boom': noise(d, t, 0.9, 'lowpass', 2400, 0.7, 1, 80); tone(d, t, 0.6, 'square', 160, 30, 0.5, 900); tone(d, t, 0.3, 'sine', 1200, 200, 0.3); break;
+    case 'deep_dark': voice(d, t, { dur: 3, vol: 0.3, pitch: [[0, 40], [0.5, 52], [1, 36]], rough: [10, 0.8], breath: 0.8, formants: [[200, 2, 1], [450, 3, 0.4]], attack: 0.8, release: 1.4 }); break;
     case 'portal_open': for (let i = 0; i < 5; i++) tone(d, t + i * 0.12, 0.9, 'sine', 220 * (1 + i * 0.25), 330 * (1 + i * 0.25), 0.18); break;
     default: if (MOB[name]) MOB[name](d, t, opts);
   }

@@ -11,6 +11,7 @@ import { hash3, mulberry32 } from './noise.js';
 import { randomBook, randomlyEnchanted } from './enchant.js';
 import { CS, CH, SEA, BIOME } from './constants.js';
 import { NB, NETHER_LAVA, strongholds } from './dims.js';
+import { deepDark, DARK_GEN } from './caves.js';
 
 const ckey = (cx, cz) => (cx + 32768) * 65536 + (cz + 32768);
 const DIRV = [[0, 1], [-1, 0], [0, -1], [1, 0]]; // facing meta -> (dx, dz)
@@ -164,6 +165,13 @@ Object.assign(LOOT, {
       ['gunpowder', 2, 6, 8], ['rotten_flesh', 2, 6, 8], ['bucket', 1, 1, 6], ['arrow', 4, 10, 6], ['golden_apple', 1, 1, 4], ['diamond', 1, 2, 3], ['emerald', 1, 3, 4],
       ['iron_sword', 1, 1, 3], ['iron_pickaxe', 1, 1, 3], ['iron_helmet', 1, 1, 2], ['iron_chestplate', 1, 1, 2], ['bow', 1, 1, 3], ['experience_bottle', 1, 3, 3]],
   },
+  // (1.12.10) the Ancient City: echo shards above all, the way to the Sift
+  ancient_city: {
+    rolls: [5, 10], wear: [0.1, 0.4], sure: [['echo_shard', 1, 2]],
+    items: [['echo_shard', 1, 3, 10], ['diamond', 1, 3, 4], ['golden_apple', 1, 2, 4], ['experience_bottle', 1, 3, 6], ['sculk', 4, 10, 8], ['sculk_sensor', 1, 3, 3],
+      ['bone', 1, 15, 8], ['coal', 6, 15, 6], ['diamond_hoe', 1, 1, 2], ['diamond_leggings', 1, 1, 2], ['iron_leggings', 1, 1, 3], ['lead', 1, 1, 3], ['saddle', 1, 1, 3],
+      ['book', 3, 10, 4], ['bread', 1, 4, 5]],
+  },
   mineshaft: {
     rolls: [4, 8], wear: [0.1, 0.5], sure: [['torch', 4, 12]],
     items: [['iron_ingot', 2, 6, 14], ['gold_ingot', 1, 4, 8], ['coal', 4, 10, 14], ['redstone', 4, 9, 8], ['lapis_lazuli', 4, 9, 8], ['diamond', 1, 3, 5], ['copper_ingot', 3, 8, 8],
@@ -196,6 +204,7 @@ const BOOK_LOOT = {
   stronghold_corridor: [0.4, 15, 30, 5], stronghold_library: [0, 0, 0, 30], fortress: [0.3, 10, 25, 3], bastion: [0.6, 20, 30, 8], end_city: [1, 20, 30, 6],
   nether_fortress: [0.4, 15, 30, 4], bastion_hall: [0.6, 20, 30, 6], bastion_stable: [0.3, 10, 25, 3], bastion_treasure: [1, 25, 30, 10],
   dungeon: [0.4, 10, 25, 8], mineshaft: [0.4, 10, 25, 6], buried_treasure: [1, 25, 30, 10], outpost_top: [0.5, 10, 25, 5],
+  ancient_city: [0.6, 20, 30, 8],
 };
 
 // Items for a structure chest, spread over 27 slots
@@ -1894,11 +1903,105 @@ TYPES.push(
       return true;
     } },
 );
+// ---------------------------------------------------------------- the Ancient City (1.12.10)
+// Deep in the Deep Dark: a great dark hall of deepslate bricks overgrown with sculk, with ruined houses holding
+// chests, and at its heart a frame of reinforced deepslate. An echo shard held to the frame opens the way to the
+// Sift (sift.js). Shriekers all around: wake them too often and the Warden comes (deepdark.js).
+export const CITY_R = 30;
+function planAncientCity(world, plan, x, z, c, rng) {
+  if (c.h < 52 || deepDark(world, x, z) < 0.8) return false;
+  // (a roof of rock everywhere above it: no sea floor comes down too close)
+  for (let k = 0; k < 8; k++) {
+    const a = k * Math.PI / 4;
+    if (plan.ground(Math.round(x + Math.cos(a) * CITY_R), Math.round(z + Math.sin(a) * CITY_R)) < 46) return false;
+  }
+  const y = 13 + Math.floor(rng() * 3);
+  const rooms = [], a0 = rng() * Math.PI * 2, n = 5 + Math.floor(rng() * 3);
+  for (let i = 0; i < n; i++) {
+    const a = a0 + i * Math.PI * 2 / n + (rng() - 0.5) * 0.3, d = 17 + rng() * 4;
+    rooms.push({ x: Math.round(x + Math.cos(a) * d), z: Math.round(z + Math.sin(a) * d), hw: 3 + Math.floor(rng() * 2), hd: 3, h: 4 + Math.floor(rng() * 2) });
+  }
+  const pillars = [];
+  for (let i = 0; i < 8; i++) { const a = a0 + (i + 0.5) * Math.PI / 4; pillars.push([Math.round(x + Math.cos(a) * 24), Math.round(z + Math.sin(a) * 24)]); }
+  plan.add({ minX: x - CITY_R, maxX: x + CITY_R, minZ: z - CITY_R, maxZ: z + CITY_R, x, y, z, rooms, pillars, ph: rng() * 6.28, under: true, build: buildAncientCity });
+  plan.city = { x, y, z };
+  return true;
+}
+function buildAncientCity(ctx, part) {
+  const { x: cx, y: fy, z: cz } = part;
+  const H = (x, y, z, s) => ctx.h(x, y, z, s);
+  const brick = (x, y, z) => { const r = H(x, y, z, 310); return r < 0.15 ? B.cracked_polished_blackstone_bricks : r < 0.3 ? B.cobbled_deepslate : B.polished_blackstone_bricks; };
+  // the hall: a low dome carved out of the deepslate, floored with bricks along the roads and sculk elsewhere
+  for (let wz = part.minZ; wz <= part.maxZ; wz++) for (let wx = part.minX; wx <= part.maxX; wx++) {
+    if (!ctx.inside(wx, wz)) continue;
+    const dx = wx - cx, dz = wz - cz, d = Math.hypot(dx, dz), ang = Math.atan2(dz, dx);
+    const rim = CITY_R - 3 + Math.sin(ang * 3 + part.ph) * 1.5 + Math.sin(ang * 7 + part.ph * 2);
+    if (d > rim) continue;
+    const t = d / rim;
+    const roof = fy + Math.round(9 + (1 - t * t) * 10);
+    for (let y = fy - 4; y < fy - 1; y++) ctx.set(wx, y, wz, B.deepslate);
+    const road = Math.abs(dx) <= 1 || Math.abs(dz) <= 1 || Math.abs(d - 12) < 1.2;
+    const plaza = Math.abs(dx) <= 8 && Math.abs(dz) <= 5;
+    const r = H(wx, 0, wz, 301);
+    ctx.set(wx, fy - 1, wz, road || plaza ? brick(wx, fy - 1, wz) : r < 0.72 ? B.sculk : B.cobbled_deepslate);
+    for (let y = fy; y <= roof; y++) ctx.set(wx, y, wz, 0);
+    if (H(wx, 1, wz, 302) < 0.45) ctx.set(wx, roof + 1, wz, B.sculk);
+    if (!road && !plaza && d < rim - 1) {
+      const s2 = H(wx, 2, wz, 303);
+      if (s2 < 0.022) ctx.set(wx, fy, wz, B.sculk_sensor);
+      else if (s2 < 0.032) ctx.set(wx, fy, wz, B.sculk_shrieker, 1);
+    }
+  }
+  // pillars of basalt from the floor into the roof
+  for (const [px, pz] of part.pillars) {
+    for (const [ox, oz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) for (let y = fy; y <= fy + 21; y++) ctx.set(px + ox, y, pz + oz, B.basalt);
+  }
+  // ruined houses, their doors turned to the middle, each with a chest and a shrieker on the step
+  for (const rm of part.rooms) {
+    const { hw, hd, h } = rm;
+    const tx = cx - rm.x, tz = cz - rm.z;
+    const door = Math.abs(tx) > Math.abs(tz) ? [Math.sign(tx) * hw, 0] : [0, Math.sign(tz) * hd];
+    for (let lz = -hd; lz <= hd; lz++) for (let lx = -hw; lx <= hw; lx++) {
+      const wx = rm.x + lx, wz = rm.z + lz;
+      const edge = Math.abs(lx) === hw || Math.abs(lz) === hd;
+      ctx.set(wx, fy - 1, wz, brick(wx, fy - 1, wz));
+      for (let k = 0; k <= h; k++) {
+        const y = fy + k;
+        if (!edge) { ctx.set(wx, y, wz, 0); continue; }
+        // (the higher up, the more of the wall has fallen)
+        ctx.set(wx, y, wz, H(wx, y, wz, 311) < (k / h) * 0.55 ? 0 : brick(wx, y, wz));
+      }
+      if (H(wx, fy + h + 1, wz, 312) < 0.6) ctx.set(wx, fy + h + 1, wz, B.cobbled_deepslate_slab);
+    }
+    for (let k = 0; k < 3; k++) ctx.set(rm.x + door[0], fy + k, rm.z + door[1], 0);
+    // the chest in the far corner from the door, facing into the room
+    const qx = door[0] ? -Math.sign(door[0]) * (hw - 1) : hw - 1, qz = door[1] ? -Math.sign(door[1]) * (hd - 1) : hd - 1;
+    ctx.chest(rm.x + qx, fy, rm.z + qz, 'ancient_city', door[1] > 0 ? 0 : door[1] < 0 ? 2 : door[0] > 0 ? 3 : 1);
+    ctx.set(rm.x + (door[0] ? -Math.sign(door[0]) * (hw - 1) : -(hw - 1)), fy, rm.z + (door[1] ? -Math.sign(door[1]) * (hd - 1) : -(hd - 1)), B.sculk_sensor);
+    ctx.set(rm.x + door[0] + Math.sign(door[0]) * 2 + (door[0] ? 0 : 1), fy, rm.z + door[1] + Math.sign(door[1]) * 2 + (door[1] ? 0 : 1), B.sculk_shrieker, 1);
+  }
+  // the frame at its heart, open inside (11 wide and 7 high), with horns of reinforced deepslate
+  const RD = B.reinforced_deepslate;
+  for (let a = -6; a <= 6; a++) for (let k = 0; k <= 8; k++) {
+    const rimCell = Math.abs(a) === 6 || k === 0 || k === 8;
+    ctx.set(cx + a, fy + k, cz, rimCell ? RD : 0);
+  }
+  for (const sd of [-1, 1]) {
+    for (let k = 5; k <= 9; k++) ctx.set(cx + sd * 7, fy + k, cz, RD);
+    ctx.set(cx + sd * 8, fy + 9, cz, RD); ctx.set(cx + sd * 8, fy + 10, cz, RD);
+    for (let k = 0; k <= 2; k++) ctx.set(cx + sd * 7, fy + k, cz, B.polished_blackstone_bricks);
+  }
+  ctx.chest(cx - 3, fy, cz + 3, 'ancient_city', 0);
+  ctx.chest(cx + 3, fy, cz - 3, 'ancient_city', 2);
+}
+
 // (new kinds go on the end: a kind's place in the list is part of how its spots are picked)
 TYPES.push(
   // (1.10) the fortress and the bastions as they are now: only in land nobody had seen before
   { name: 'nether_fortress', dim: 'nether', since: 5, spacing: 13, sep: 4, chance: 0.75, radius: 46, ok: () => true, plan: planNetherFortress },
   { name: 'nether_bastion', dim: 'nether', since: 5, spacing: 14, sep: 4, chance: 0.7, radius: 44, ok: (c) => c.biome !== NB.BASALT, plan: planNetherBastion },
+  // (1.12.10) Ancient Cities, deep in the Deep Dark
+  { name: 'ancient_city', since: DARK_GEN, spacing: 16, sep: 5, chance: 0.9, radius: CITY_R + 2, ok: (c) => c.h >= 52, plan: planAncientCity },
 );
 const dimOf = (T) => T.dim || 'overworld';
 const TYPE_BY_NAME = Object.fromEntries(TYPES.map((t, i) => [t.name, { ...t, index: i }]));

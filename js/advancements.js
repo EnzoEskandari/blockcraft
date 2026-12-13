@@ -10,6 +10,7 @@ import { unlockSkins } from './skins.js';
 import { structuresNear } from './structures.js';
 import { BIOME_NAMES, OVERWORLD_BIOMES } from './constants.js';
 import { DIM_BIOME_NAMES } from './dims.js';
+import { inDeepDark, DARK_TOP } from './caves.js';
 
 // Every monster there is to hunt, and every food there is to taste
 const MONSTERS = ['zombie', 'husk', 'drowned', 'zombie_villager', 'skeleton', 'stray', 'spider', 'boomer', 'witch', 'slime', 'shade', 'gloomwing', 'pillager', 'vindicator',
@@ -17,6 +18,7 @@ const MONSTERS = ['zombie', 'husk', 'drowned', 'zombie_villager', 'skeleton', 's
 const FOODS = () => ITEMS.filter((it) => it && it.food).map((it) => it.key);
 const NETHER_BIOMES = [20, 21, 22, 23, 24];
 const NEW_NETHER_BIOMES = [40, 41, 42, 43];   // (1.10)
+const SIFT_BIOMES = [50, 51, 52];   // (1.12.10)
 
 // key, tab, title, what to do, icon (an item), experience; `has`: holding any of these items does it;
 // `wear`: wearing armour of this material; `all`: a list to work through (shown as 3 / 9)
@@ -83,6 +85,15 @@ export const ADV = [
   { key: 'fall', tab: 'adventure', title: 'The Long Way Down', desc: 'Fall a hundred blocks and live.', icon: 'water_bucket', xp: 30, hard: true },
   { key: 'lands', tab: 'adventure', title: 'Seen It All', desc: 'Visit every kind of land in the Overworld.', icon: 'diamond_boots', xp: 500, hard: true, all: OVERWORLD_BIOMES, names: (b) => BIOME_NAMES[b] },
   { key: 'anvil', tab: 'adventure', title: 'Hammer and Tongs', desc: 'Mend or combine something on an anvil.', icon: 'anvil', xp: 10 },
+  // (1.12.10) the Deep Dark and the Sift
+  { key: 'deep_dark', tab: 'adventure', title: 'Into the Deep Dark', desc: 'Go down into the Deep Dark, where the sculk grows.', icon: 'sculk', xp: 25 },
+  { key: 'ancient_city', tab: 'adventure', title: 'City of the Dead Quiet', desc: 'Find an Ancient City.', icon: 'reinforced_deepslate', xp: 50 },
+  { key: 'warden_called', tab: 'adventure', title: 'You Woke It', desc: 'Set off the shriekers until the Warden comes.', icon: 'sculk_shrieker', xp: 25 },
+  { key: 'warden_kill', tab: 'adventure', title: 'Silence', desc: 'Defeat a Warden.', icon: 'echo_shard', xp: 150, hard: true },
+  { key: 'sift_open', tab: 'adventure', title: 'An Echo of Somewhere Else', desc: "Open the frame at an Ancient City's heart with an echo shard.", icon: 'echo_shard', xp: 50 },
+  { key: 'sift_in', tab: 'adventure', title: 'Otherworldly', desc: 'Step through into the Sift.', icon: 'sift_sculk', xp: 50 },
+  { key: 'blub', tab: 'adventure', title: 'Squishy', desc: 'Meet a blub.', icon: 'sift_sprouts', xp: 10 },
+  { key: 'sift_lands', tab: 'adventure', title: 'With the Tide', desc: "Visit every land of the Sift: Singer's Meadow, Lullaby Hills and Humbler Huskland.", icon: 'sift_leaves', xp: 75, all: SIFT_BIOMES, names: (b) => DIM_BIOME_NAMES[b] },
   // ---- farming and fishing
   { key: 'eat', tab: 'farming', title: 'Field and Stream', desc: 'Eat something.', icon: 'apple', xp: 5 },
   { key: 'seed', tab: 'farming', title: 'Sow and Wait', desc: 'Plant seeds and watch them grow.', icon: 'wheat_seeds', xp: 5 },
@@ -140,6 +151,7 @@ export class Advancements {
   kill(info) {
     this.grant('adventure');
     if (MONSTERS.includes(info.t)) { this.grant('monster'); this.part('bestiary', info.t); }
+    if (info.t === 'warden') { this.grant('monster'); this.grant('warden_kill'); }
     if (info.t === 'skeleton' && info.a >= 50) this.grant('sniper');
     if (info.t === 'wailer' && info.f) this.grant('fireball');
     if (info.t === 'void_dragon') this.grant('dragon');
@@ -172,6 +184,7 @@ export class Advancements {
     const p = G.player, d = p.advData;
     if (dim === 'nether') { this.grant('nether'); this.grant('nether_in'); if (from === 'overworld' && d.leftAt === undefined) d.leftAt = [Math.round(p.pos.x * 8), Math.round(p.pos.z * 8)]; }
     if (dim === 'end') { this.grant('end'); this.grant('end_in'); }
+    if (dim === 'sift') this.grant('sift_in');
     if (dim === 'overworld' && from === 'nether' && d.leftAt) {
       // (how far from where you went in to where you came out)
       if (Math.hypot(p.pos.x - d.leftAt[0], p.pos.z - d.leftAt[1]) >= 7000) this.grant('shortcut');
@@ -222,7 +235,14 @@ export class Advancements {
       const biome = chunk.biomes[((bz & 15) << 4) | (bx & 15)];
       if (G.dim === 'overworld') this.part('lands', biome);
       else if (G.dim === 'nether') { this.part('nether_lands', biome); this.part('new_nether_lands', biome); }
+      else if (G.dim === 'sift') this.part('sift_lands', biome);
     }
+    // down in the Deep Dark, and in an Ancient City
+    if (G.dim === 'overworld' && p.pos.y <= DARK_TOP + 2 && inDeepDark(w, p.pos.x, p.pos.y, p.pos.z)) {
+      this.grant('deep_dark');
+      if (!p.adv.has('ancient_city')) for (const s of structuresNear(w, p.pos.x, p.pos.z, 40, 'ancient_city')) if (Math.hypot(p.pos.x - s.plan.x, p.pos.z - s.plan.z) < 26) this.grant('ancient_city');
+    }
+    if (G.dim === 'sift' && !p.adv.has('blub') && G.entities && G.entities.mobs.some((m) => m.type === 'blub' && Math.hypot(m.pos.x - p.pos.x, m.pos.y - p.pos.y, m.pos.z - p.pos.z) < 6)) this.grant('blub');
     if (G.dim === 'end' && w.flags && w.flags.dragonKilled && this.dragonSeen) this.grant('dragon');
     if (G.dim === 'end' && G.boss) this.dragonSeen = true;   // (you were there for the fight)
     if (G.dim !== 'overworld' && (!p.adv.has('fortress') || !p.adv.has('bastion') || !p.adv.has('end_city'))) {
