@@ -306,7 +306,7 @@ export class UI {
     if (text[0] !== '/') return;
     const admin = !!(G.account && G.account.admin);
     const CMDS = admin ? [['time', 'set the time of day', ['day', 'noon', 'sunset', 'night', 'midnight', 'sunrise']], ['weather', 'change the weather', ['clear', 'cloudy', 'rain', 'thunder']], ['clearitems', 'remove every dropped item'], ['tick', 'freeze the world, or let it go', ['freeze', 'unfreeze', 'step']], ['gamerule', 'keepInventory true or false', ['keepInventory']],
-      ['where', 'where a player is', 1], ['tp', 'go to a player, or to x y z', 1], ['bring', 'fetch a player to you', 1], ['creative', 'creative mode'], ['survival', 'survival mode'],
+      ['tpbiome', 'go to the nearest land of a kind', () => (G.biomesHere ? G.biomesHere() : []).map(([, n]) => n.toLowerCase().replace(/'/g, '').replace(/\s+/g, '_'))], ['where', 'where a player is', 1], ['tp', 'go to a player, or to x y z', 1], ['bring', 'fetch a player to you', 1], ['creative', 'creative mode'], ['survival', 'survival mode'],
       ['kill', 'kill a player', 1], ['kick', 'send a player out', 1], ['ban', 'ban a player', 1], ['unban', 'let a player back', 1], ['op', 'make a player an admin', 1], ['deop', 'take admin away', 1],
       ['reload', 'update the game for everyone'], ['players', 'everyone online'], ['accounts', 'every account'], ['list', 'who is here'], ['help', 'all the commands']]
       : [['list', 'who is here'], ['help', 'the commands']];
@@ -318,10 +318,11 @@ export class UI {
     } else {
       const cmd = CMDS.find(([c]) => c === m[1].toLowerCase());
       if (!cmd || !cmd[2]) return;
-      if (Array.isArray(cmd[2])) {
+      const choices = typeof cmd[2] === 'function' ? cmd[2]() : cmd[2];
+      if (Array.isArray(choices)) {
         // (a command with a few set choices: picking one sends it)
         const part = (m[3] || '').toLowerCase();
-        items = cmd[2].filter((o) => o.startsWith(part)).map((o) => ({ label: o, about: '', value: `/${cmd[0]} ${o}`, go: true }));
+        items = choices.filter((o) => o.startsWith(part)).map((o) => ({ label: o, about: '', value: `/${cmd[0]} ${o}`, go: true }));
       } else {
         // the players here first, then (for an admin) every account on the server
         const here = G.net ? [...G.net.players.values()].filter((a) => !a.hidden).map((a) => a.name).filter(Boolean) : [];

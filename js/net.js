@@ -527,6 +527,8 @@ export class Net {
     text = String(text).trim().slice(0, 120);
     if (!text) return;
     // commands (/list, and for admins /kill, /ban...) go to the server, not to everyone
+    // (/tpbiome is worked out here, where the land is known; the rest go to the server)
+    if (/^\/(tpbiome|biome)(\s|$)/i.test(text)) { G.game.command(text); return; }
     if (text[0] === '/') { if (!this.solo) this.raw({ t: 'cmd', text }); else if (this.role === 'host') G.game.command(text); return; }
     if (this.spec) { G.ui.toast('You are spectating: nobody can hear you.', 4); return; }
     this.chat(this.name, text);

@@ -4,7 +4,8 @@ import { cleanSign, signMesh, disposeSignMesh } from './signs.js';
 import { plateCmds, tickCmds, forgetCmd, allCmds, takeAllCmds } from './cmdblocks.js';
 import { buildTextures, buildIcons } from './textures.js';
 import { BLOCKS, ITEMS, B, ID, RENDER, SMELTING, fuelValue, maxStack, canHarvest } from './blocks.js';
-import { World, ckey, CH, GEN } from './world.js';
+import { World, ckey, CH, GEN, BIOME_NAMES } from './world.js';
+import { deepDark, DARK_TOP, DARK_BOTTOM } from './caves.js';
 import { ench } from './enchant.js';
 import { Advancements } from './advancements.js';
 import { initMesher, buildChunkMesh, computeLight, setSolidLeaves } from './mesher.js';
@@ -32,7 +33,7 @@ import { savePoint, latestPoint, listPoints, forgetWorld } from './rewind.js';
 import { startPanorama, stopPanorama, panoramaFrame } from './panorama.js';
 import { tickWeather, resetWeather, weatherState, weatherKind, setWeather } from './weather.js';
 import { adoptAccountLook, accountLook, lookSaved, skinSync } from './skins.js';
-import { findPortalFrame, portalCells, findNearbyPortal, buildPortal, END_SPAWN, endColumn, DIMS } from './dims.js';
+import { findPortalFrame, portalCells, findNearbyPortal, buildPortal, END_SPAWN, endColumn, DIMS, DIM_BIOME_NAMES } from './dims.js';
 
 const dayLength = () => G.settings.dayLength || 1200; // seconds; the original's day is 20 minutes
 const isNight = () => G.time > 0.52 && G.time < 0.98;
@@ -858,7 +859,7 @@ export const Game = {
     const p = G.player, w = G.world;
     if (!p || !Number.isFinite(x + z)) return;
     if (!Number.isFinite(y)) {
-      y = G.dim === 'overworld' ? w.column(Math.floor(x), Math.floor(z)).h + 1 : p.pos.y;
+      y = G.dim === 'overworld' || G.dim === 'sift' ? w.column(Math.floor(x), Math.floor(z)).h + 1 : p.pos.y;
       // (above anything that has been built there, where that is known)
       for (let k = 0; k < 40 && w.getBlock(Math.floor(x), Math.floor(y), Math.floor(z)); k++) y++;
     }
@@ -909,12 +910,13 @@ export const Game = {
       if (n.length === 3) Game.teleport(n[0], Math.max(1, Math.min(250, n[1])), n[2]); else Game.teleport(n[0], null, n[1]);
       return say(`Teleported to ${n.map(Math.floor).join(', ')}.`);
     }
+    if (c === 'tpbiome' || c === 'biome') { tpBiome(args.join(' '), say); return; }
     if (c === 'clearitems' || (c === 'clear' && /^items?$/i.test(args[0] || ''))) { const n = Game.clearItems(); return say(`Cleared ${n} dropped item${n === 1 ? '' : 's'}.`); }
     if (c === 'tick') return Game.tickCommand(args, say);
     if (c === 'gamerule') return Game.gameruleCommand(args, say);
     if (['creative', 'survival', 'spectator', 'spectate'].includes(c)) return Game.setMode(c === 'spectate' ? 'spectator' : c);
     if (c === 'gamemode' || c === 'gm') return Game.setMode(/^(c|1|creative)$/i.test(args[0] || '') ? 'creative' : /^(sp|3|spectator|spectate)$/i.test(args[0] || '') ? 'spectator' : 'survival');
-    return say('In a world that is not online: /time, /weather, /tick freeze|unfreeze|step, /gamerule keepInventory true|false, /tp x y z, /clearitems, /creative, /survival, /spectator.');
+    return say('In a world that is not online: /tpbiome name, /time, /weather, /tick freeze|unfreeze|step, /gamerule keepInventory true|false, /tp x y z, /clearitems, /creative, /survival, /spectator.');
   },
   // The pause menu's button: through the server in an online world (it checks who is asking)
   toggleMode() {
@@ -1696,6 +1698,68 @@ async function loadDim(id, dim, g) {
     }
   } catch { /* no backup storage here */ }
   return { data, globals: g };
+}
+
+// ---------------------------------------------------------------- /tpbiome
+// An admin goes to the nearest place with the land they name (/tpbiome cherry grove, /tpbiome deep dark):
+// the world is searched in widening rings around them, without making any of it, and they are put on the
+// ground there (or, for the Deep Dark, on the floor of one of its caves).
+const biomeKey = (t) => String(t).toLowerCase().replace(/['_\s-]+/g, '');
+export function biomesHere() {
+  const out = [];
+  if (G.dim === 'overworld') { for (const [id, n] of Object.entries(BIOME_NAMES)) if (n) out.push([+id, n]); out.push(['dark', 'Deep Dark']); }
+  else if (G.dim === 'nether') { for (const id of [20, 21, 22, 23, 24, 40, 41, 42, 43]) out.push([id, DIM_BIOME_NAMES[id]]); }
+  else if (G.dim === 'sift') { for (const id of [50, 51, 52]) out.push([id, DIM_BIOME_NAMES[id]]); }
+  return out;
+}
+G.biomesHere = biomesHere;   // (for the chat's hints, ui.js)
+let searching = false;
+async function tpBiome(text, say) {
+  const w = G.world, p = G.player;
+  if (!w || !p || w.empty) return say('There are no lands to go to here.');
+  const list = biomesHere();
+  if (!list.length) return say('There is only one kind of land here.');
+  const want = biomeKey(text);
+  const pick = want && (list.find(([, n]) => biomeKey(n) === want) || list.find(([, n]) => biomeKey(n).startsWith(want)) || list.find(([, n]) => biomeKey(n).includes(want)));
+  if (!pick) return say(`Say /tpbiome and one of: ${list.map(([, n]) => n).join(', ')}.`);
+  if (searching) return say('Still looking...');
+  const [id, name] = pick;
+  const x0 = Math.floor(p.pos.x), z0 = Math.floor(p.pos.z);
+  const here = (x, z) => (id === 'dark' ? deepDark(w, x, z) >= 0.8 : w.column(x, z).biome === id);
+  searching = true;
+  say(`Looking for the nearest ${name}...`);
+  let found = null;
+  try {
+    // (rings 24 blocks apart, out to 8000 blocks; now and then the game gets a moment to draw)
+    for (let r = 0, n = 0; r <= 8000 && !found; r += 24) {
+      const steps = Math.max(1, Math.round(2 * Math.PI * r / 24));
+      const a0 = Math.random() * 6.283;
+      for (let k = 0; k < steps; k++) {
+        const a = a0 + k / steps * 6.283, x = Math.round(x0 + Math.cos(a) * r), z = Math.round(z0 + Math.sin(a) * r);
+        if (r === 0 && id !== 'dark' && here(x, z)) continue;   // (already standing in it: look for the next one)
+        if (here(x, z)) { found = { x, z, d: r }; break; }
+        if (++n % 1500 === 0) await new Promise((res) => setTimeout(res, 0));
+      }
+    }
+  } finally { searching = false; }
+  if (!found || G.world !== w) return found ? undefined : say(`There is no ${name} within 8000 blocks.`);
+  let y = null;
+  if (id === 'dark' || G.dim === 'nether') {
+    // a floor to stand on, from a copy of that land made just for looking (whatever was built there is not in it)
+    const look = new World(w.seed, w.dim);
+    look.gens = w.gens; look.legacy = w.legacy;
+    const ch = look.generate(found.x >> 4, found.z >> 4);
+    const at = (lx, yy, lz) => ch.blocks[(yy << 8) | (lz << 4) | lx];
+    const solid = (b) => b && b !== B.lava && b !== B.water && BLOCKS[b].solid;
+    const lo = id === 'dark' ? DARK_BOTTOM : 32, hi = id === 'dark' ? DARK_TOP : 110;
+    for (let t = 0; t < 256 && y == null; t++) {
+      const lx = ((found.x & 15) + t) & 15, lz = ((found.z & 15) + (t >> 4)) & 15;
+      for (let yy = lo; yy <= hi; yy++) if (solid(at(lx, yy - 1, lz)) && !at(lx, yy, lz) && !at(lx, yy + 1, lz)) { y = yy; found.x = (found.x & ~15) + lx; found.z = (found.z & ~15) + lz; break; }
+    }
+    if (y == null) return say(`Found the ${name} at ${found.x}, ${found.z}, but nowhere to stand there.`);
+  }
+  Game.teleport(found.x, y, found.z);
+  say(`Teleported to the nearest ${name}, ${found.d} blocks away (${found.x}, ${y == null ? '' : y + ', '}${found.z}).`);
 }
 
 // Time of day and the player (singleplayer), kept apart from each dimension's blocks

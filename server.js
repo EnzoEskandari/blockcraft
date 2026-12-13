@@ -716,7 +716,7 @@ async function command(ws, text) {
   }
   // everyone in every online world saves, loads the newest version of the game and comes straight back in
   if (c === 'reload') return reloadEveryone();
-  if (c === 'help') return 'Admin commands: /time day|noon|night|15, /weather clear|cloudy|rain|thunder, /tick freeze|unfreeze|step, /gamerule keepInventory true|false, /tp x y z, /clearitems (every dropped item), /reload (everyone gets the newest version), /where name, /tp name, /bring name, /creative, /survival, /kill name, /kick name, /ban name [reason], /unban name, /op name, /deop name, /players (everyone online), /accounts (every account), /list';
+  if (c === 'help') return 'Admin commands: /time day|noon|night|15, /weather clear|cloudy|rain|thunder, /tick freeze|unfreeze|step, /gamerule keepInventory true|false, /tp x y z, /tpbiome name (the nearest land of that kind), /clearitems (every dropped item), /reload (everyone gets the newest version), /where name, /tp name, /bring name, /creative, /survival, /kill name, /kick name, /ban name [reason], /unban name, /op name, /deop name, /players (everyone online), /accounts (every account), /list';
   if (c === 'players') {
     const on = playerList().filter((x) => x.online.length);
     return on.length ? 'Online: ' + on.map((x) => `${x.name} in ${x.online.join(', ')}`).join('; ') : 'Nobody is in an online world.';
