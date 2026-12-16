@@ -1,7 +1,8 @@
 // World constants shared by generation, structures and rendering.
 
 export const CS = 16;   // chunk width
-export const CH = 128;  // world height
+export const CH = 320;  // world height: 0 to 319, as high as Minecraft builds (1.13.2; it was 128)
+export const OLD_CH = 128;   // (the old height: land, caves and ores made the way they always were still work it out from this)
 export const SEA = 62;  // sea level
 
 export const BIOME = { PLAINS: 0, FOREST: 1, DESERT: 2, TAIGA: 3, SNOWY: 4, MOUNTAINS: 5, SWAMP: 6, JUNGLE: 7, DARK_FOREST: 8,

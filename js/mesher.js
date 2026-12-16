@@ -3,21 +3,22 @@
 // (light never travels further than 15 blocks).
 import { CH } from './world.js';
 import { BLOCKS, RENDER, B } from './blocks.js';
+const NB = BLOCKS.length;   // (every block number there is)
 import { TEX } from './textures.js';
 
 const RW = 48, RA = RW * RW, RH = CH + 2;   // region: 48x48 columns, one pad layer below and above
 const RSIZE = RA * RH;
-const rB = new Uint8Array(RSIZE);
+const rB = new Uint16Array(RSIZE);   // (block numbers: two bytes since 1.13.2)
 const rM = new Uint8Array(RSIZE);   // block meta (liquid levels)
 const rS = new Uint8Array(RSIZE);
 const rL = new Uint8Array(RSIZE);
 const Q = new Int32Array(RSIZE);
 const topL = new Int16Array(RA);
 
-const OPAQUE = new Uint8Array(256), SKYPASS = new Uint8Array(256), ATTEN = new Uint8Array(256);
-const EMIT = new Uint8Array(256), RTYPE = new Uint8Array(256), CULLSAME = new Uint8Array(256);
-const TRANS = new Uint8Array(256), TINT = new Uint8Array(256), FACING = new Uint8Array(256), SOLID = new Uint8Array(256);
-const FACE = new Uint16Array(256 * 6), FRONT = new Uint16Array(256);   // (texture layers: there are more than 256 of them)
+const OPAQUE = new Uint8Array(NB), SKYPASS = new Uint8Array(NB), ATTEN = new Uint8Array(NB);
+const EMIT = new Uint8Array(NB), RTYPE = new Uint8Array(NB), CULLSAME = new Uint8Array(NB);
+const TRANS = new Uint8Array(NB), TINT = new Uint8Array(NB), FACING = new Uint8Array(NB), SOLID = new Uint8Array(NB);
+const FACE = new Uint16Array(NB * 6), FRONT = new Uint16Array(NB);   // (texture layers: there are more than 256 of them)
 // Blocks with a shape of their own: id -> for each way they can face, boxes [x0, y0, z0, x1, y1, z1, layers]
 const MODELS = [];
 
@@ -29,13 +30,13 @@ export const BIOME_TINT = [
 ];
 // (oceans, the beach, snowy peaks, the bamboo jungle)
 Object.assign(BIOME_TINT, { 25: [0.9, 1, 0.9], 26: [0.9, 1, 0.9], 27: [0.8, 0.9, 0.94], 28: [0.9, 1, 0.8], 29: [1, 1, 0.9], 31: [0.8, 0.93, 0.86], 32: [0.8, 1, 0.62] });
-const FENCE_LINK = new Uint8Array(256); // blocks a fence connects to
-const LEAFY = new Uint8Array(256), STILL = new Uint8Array(256);   // leaves stir in the wind; these plants do not
-const GLOW = new Uint8Array(256);   // blocks that shine: 1 all over (glowstone, a torch, fire), 2 on their front only (a lit furnace)
+const FENCE_LINK = new Uint8Array(NB); // blocks a fence connects to
+const LEAFY = new Uint8Array(NB), STILL = new Uint8Array(NB);   // leaves stir in the wind; these plants do not
+const GLOW = new Uint8Array(NB);   // blocks that shine: 1 all over (glowstone, a torch, fire), 2 on their front only (a lit furnace)
 // Blocks that catch the light (see the blocks' shader): 16 glassy stone, 32 polished metal, gems and ice,
 // 48 ore, whose flecks sparkle. Only obsidian does now (1.10.4: the rest looked too shiny); the shader
 // still knows the other kinds.
-const GLOSS = new Uint8Array(256);
+const GLOSS = new Uint8Array(NB);
 const GLASSY = ['obsidian', 'crying_obsidian'];
 const POLISHED = [];
 const AO = [0.5, 0.68, 0.84, 1];

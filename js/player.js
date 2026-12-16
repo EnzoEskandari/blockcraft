@@ -1,4 +1,5 @@
 // The player: movement, mining, placing, eating, combat, hunger and health.
+import { CH } from './constants.js';
 import * as THREE from 'three';
 import { G } from './game.js';
 import { BLOCKS, ITEMS, ID, B, RENDER, canHarvest } from './blocks.js';
@@ -302,7 +303,7 @@ export class Player {
     if (!chunkHere || !chunkHere.meshed) { this.frozen = true; }
     else if (this.frozen) {
       this.frozen = false;
-      while (!this.spectator && boxBlocked(w, this.pos.x, this.pos.y, this.pos.z, this.hw, this.h) && this.pos.y < 126) this.pos.y += 1;
+      while (!this.spectator && boxBlocked(w, this.pos.x, this.pos.y, this.pos.z, this.hw, this.h) && this.pos.y < CH - 2) this.pos.y += 1;
     }
 
     if (G.sleeping) {
@@ -1197,7 +1198,7 @@ export class Player {
       if ((t.ny === 1 && !upper) || (t.ny === -1 && upper)) return this.finishPlace(def, t.x, t.y, t.z, B[def.slab], 0);
     }
     if (!BLOCKS[t.id].replaceable || t.id === held.id) { x += t.nx; y += t.ny; z += t.nz; }
-    if (y < 0 || y >= 127) return false;
+    if (y < 0 || y >= CH - 1) return false;
     if (!bwCanPlace(x, y, z)) return false;
     const cur = w.getBlock(x, y, z);
     // (or into the block where a matching half already sits, from the side)

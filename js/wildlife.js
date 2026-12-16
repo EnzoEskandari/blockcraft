@@ -4,7 +4,7 @@
 // that has been seen already (`tickWild`), since explored land never gets anything new placed on it.
 import { G } from './game.js';
 import { B } from './blocks.js';
-import { BIOME } from './constants.js';
+import { BIOME, CH } from './constants.js';
 import { boxBlocked } from './physics.js';
 import { MOB_TYPES, MODELS, Entities, quadLegs, rect, px } from './entities.js';
 
@@ -81,7 +81,7 @@ Entities.prototype.tickWild = function () {
   const ground = WILD_GROUND[type] || [B.grass, B.podzol];
   for (let i = 0, n = wildCount(type); i < n; i++) {
     const hx = x + Math.floor(rand() * 5) - 2, hz = z + Math.floor(rand() * 5) - 2;
-    let y = Math.min(126, ch.maxY + 1);
+    let y = Math.min(CH - 2, ch.maxY + 1);
     while (y > 1 && !w.isSolid(hx, y - 1, hz)) y--;
     if (!ground.includes(w.getBlock(hx, y - 1, hz)) || w.getLight(hx, y, hz)[0] < 15 || boxBlocked(w, hx + 0.5, y, hz + 0.5, 0.7, 1.4)) continue;
     this.spawnMob(type, hx + 0.5, y, hz + 0.5);

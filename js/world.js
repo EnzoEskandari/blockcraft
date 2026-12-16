@@ -1,7 +1,7 @@
 // Chunk storage and terrain generation.
 import { Simplex, mulberry32, hash3, fbm2, smoothstep } from './noise.js';
 import { B, BLOCKS, RENDER } from './blocks.js';
-import { CS, CH, SEA, BIOME, BIOME_NAMES, FROZEN } from './constants.js';
+import { CS, CH, OLD_CH, SEA, BIOME, BIOME_NAMES, FROZEN } from './constants.js';
 import { stampStructures, structurePartsNear } from './structures.js';
 import { generateNether, generateEnd, netherBiome, endColumn, placeDebris } from './dims.js';
 import { generateSift, siftColumn } from './siftland.js';
@@ -11,12 +11,18 @@ export { CS, CH, SEA, BIOME, BIOME_NAMES };
 
 export const ckey = (cx, cz) => (cx + 32768) * 65536 + (cz + 32768);
 export const bidx = (x, y, z) => (y << 8) | (z << 4) | x;
+// A changed block as saves keep it: a block numbered under 256 as it always was (id | meta << 8), so older
+// saves read the same; one numbered from 256 up (1.13.2: blocks have two bytes now) with bit 24 set.
+export const packV = (id, meta = 0) => (id < 256 ? id | (meta << 8) : 0x1000000 + (meta << 16) + id);
+export const vId = (v) => (v >= 0x1000000 ? v & 0xffff : v & 255);
+export const vMeta = (v) => (v >= 0x1000000 ? (v >> 16) & 255 : v >> 8);
 const CAVERN_TOP = 44;   // big caverns stay below this
 // The generator's version. It goes up whenever an update changes how new land is made (1: before Caves &
 // Ores, 2: Caves & Ores, 3: villages with job blocks, 4: Lands & Legends, with its new lands and
 // structures, 5: the Nether's new lands, bastions and fortresses, 6: the Deep Dark and its Ancient Cities,
-// 7: the Deep Dark's great caverns and the great Ancient Cities); worlds remember which version made each chunk.
-export const GEN = 7;
+// 7: the Deep Dark's great caverns and the great Ancient Cities, 8: a world 320 high, with oceans and tall
+// mountains); worlds remember which version made each chunk.
+export const GEN = 8;
 
 // ---- the lands of 1.8: what grows where. [chance of a tree (or spike, or reef) on a column, the kinds]
 const TREES = {
@@ -55,14 +61,14 @@ const BANDS = ['terracotta', 'orange_terracotta', 'terracotta', 'terracotta', 'y
 const FULL = [0, 1], BOTTOM_HALF = [0, 0.5], TOP_HALF = [0.5, 1], TRAP_BOTTOM = [0, 0.1875], TRAP_TOP = [0.8125, 1];
 // Fences stand a block and a half tall to walk into (1.10.7): too high to jump without Jump Boost, and no
 // animal gets over one. The extra half is the bottom of the cell above, when nothing solid is there.
-const FENCE = new Uint8Array(256);
+const FENCE = new Uint8Array(BLOCKS.length);
 for (const b of BLOCKS) if (b && b.render === RENDER.FENCE) FENCE[b.id] = 1;
 
 export class Chunk {
   constructor(cx, cz) {
     this.cx = cx;
     this.cz = cz;
-    this.blocks = new Uint8Array(CS * CS * CH);
+    this.blocks = new Uint16Array(CS * CS * CH);   // (two bytes a block since 1.13.2)
     this.meta = null;
     this.light = null;      // packed (sky << 4) | block, filled by the mesher
     this.biomes = new Uint8Array(CS * CS);
@@ -232,7 +238,7 @@ export class World {
     const k = ckey(cx, cz);
     let e = this.edits.get(k);
     if (!e) { e = new Map(); this.edits.set(k, e); }
-    e.set(i, id | (meta << 8));
+    e.set(i, packV(id, meta));
     this.packed.delete(k);
     if (this.onChange) this.onChange(x, y, z, old, id);
     return true;
@@ -245,7 +251,7 @@ export class World {
     const k = ckey(x >> 4, z >> 4);
     let e = this.edits.get(k);
     if (!e) { e = new Map(); this.edits.set(k, e); }
-    e.set((y << 8) | ((z & 15) << 4) | (x & 15), id | (meta << 8));
+    e.set((y << 8) | ((z & 15) << 4) | (x & 15), packV(id, meta));
     this.packed.delete(k);
     return false;
   }
@@ -257,6 +263,37 @@ export class World {
     if (this.dim === 'nether') return { h: 64, biome: netherBiome(this, x, z) };
     if (this.dim === 'end') { const e = endColumn(this, x, z); return { h: e ? e.top : 0, biome: 30 }; }
     if (this.dim === 'sift') return siftColumn(this, x, z);
+    if (this.genAt(x >> 4, z >> 4) >= 8) return this.columnBlend8(x, z);
+    return this.columnPre8(x, z);
+  }
+
+  // Land first seen with generator 8 (1.13.2) or later: the new shape, easing into older land over a couple of
+  // chunks where it meets it (the first four blocks are exactly the older land)
+  columnBlend8(x, z) {
+    const cx = x >> 4, cz = z >> 4, k = ckey(cx, cz);
+    let near = (this._near8 || (this._near8 = new Map())).get(k);
+    if (near === undefined) {
+      near = [];
+      for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) if (this.genAt(cx + dx, cz + dz) < 8) near.push((cx + dx) * 16, (cz + dz) * 16);
+      if (!near.length) near = null;
+      this._near8.set(k, near);
+    }
+    if (!near) return this.columnV8(x, z);
+    let d = 64;
+    for (let i = 0; i < near.length; i += 2) {
+      const ox = near[i], oz = near[i + 1];
+      d = Math.min(d, Math.max(x < ox ? ox - x : x > ox + 15 ? x - ox - 15 : 0, z < oz ? oz - z : z > oz + 15 ? z - oz - 15 : 0));
+    }
+    const t = smoothstep(4, 30, d);
+    if (t <= 0) return this.columnPre8(x, z);
+    const n = this.columnV8(x, z);
+    if (t >= 1) return n;
+    const o = this.columnPre8(x, z);
+    return { h: Math.round(o.h + (n.h - o.h) * t), biome: t < 0.5 ? o.biome : n.biome };
+  }
+
+  // The land as it was made from 1.8 to 1.13.1 (or older still, where that is what was seen)
+  columnPre8(x, z) {
     if (!this.mixed) return this.columnNew(x, z);
     const cx = x >> 4, cz = z >> 4;
     if (this.genAt(cx, cz) < 4) return this.columnOld(x, z);
@@ -285,6 +322,12 @@ export class World {
 
   // Does this world hold land from before 1.8 (generators 1 to 3), whose shape and structures follow the
   // old rules? (Land marked as generator 4 is shaped the same as today's: only the Nether changed in 5.)
+  // Does this world hold land seen before generator 8 (1.13.2), whose structures were planned on the land as it was?
+  get hasPre8() {
+    if (this._p8N !== this.gens.size) { this._p8N = this.gens.size; this._p8 = false; for (const v of this.gens.values()) if (v < 8) { this._p8 = true; break; } }
+    return this._p8 || !!(this.legacy && this.legacy.size);
+  }
+
   get mixed() {
     if (this._mixedN !== this.gens.size) {
       this._mixedN = this.gens.size;
@@ -304,6 +347,29 @@ export class World {
     const ridge = 1 - Math.abs(this.nRidge.noise2(x * 0.011, z * 0.011));
     let h = c < -0.25 ? SEA - 2 + (c + 0.25) * 60 : SEA + 1 + (c + 0.25) * 24;
     h += d * 4 + mountain * (ridge * ridge * 44 + 6);
+    return this.lands(x, z, c, d, mountain, h, false);
+  }
+
+  // (1.13.2, generator 8) Land with room to rise: wide oceans between the continents (about two fifths of the
+  // world is sea, where before it was nearly all land) and mountains with sharp ridges and peaks that climb
+  // past 200, where before every mountain stopped flat at 114 (the old world was only 128 high).
+  columnV8(x, z) {
+    const c = fbm2(this.nCont, x * 0.0019, z * 0.0019, 5) - 0.12;   // (the coast is where c is -0.12)
+    const d = fbm2(this.nDetail, x * 0.025, z * 0.025, 3);
+    const mRaw = fbm2(this.nMount, x * 0.0026 + 100, z * 0.0026 - 50, 4);
+    const mountain = smoothstep(0.06, 0.42, mRaw) * smoothstep(-0.1, 0.12, c);
+    const r1 = 1 - Math.abs(this.nRidge.noise2(x * 0.0045, z * 0.0045));
+    const r2 = 1 - Math.abs(this.nRidge.noise2(x * 0.011 + 70, z * 0.011 - 30));
+    const ridge = r1 * 0.8 + r2 * 0.2;   // (long crests, and smaller ones along their flanks)
+    const bulk = fbm2(this.nMount, x * 0.009 - 300, z * 0.009 + 120, 3) * 0.5 + 0.5;   // (the mass of the range)
+    let h = c < -0.12 ? SEA - 3 + (c + 0.12) * 75 : SEA + 1 + (c + 0.12) * 28;
+    h += d * 4 + mountain * (Math.pow(ridge, 3) * 120 + bulk * 55 + 18 + d * 8);
+    // (the lands are picked as before, as if the coast were where it used to be)
+    return this.lands(x, z, c - 0.13, d, mountain, h, true);
+  }
+
+  // Which land a place is, from its shape (v8: generator 8's taller world, with its higher snow and peaks)
+  lands(x, z, c, d, mountain, h, v8) {
     const temp = this.nTemp.noise2(x * 0.0013, z * 0.0013) + d * 0.04;
     const humid = this.nHumid.noise2(x * 0.0016 + 30, z * 0.0016);
     const v = this.nVar.noise2(x * 0.0012 + 71, z * 0.0012 - 13) + d * 0.03;
@@ -322,7 +388,7 @@ export class World {
       biome = temp < -0.5 ? BIOME.FROZEN_OCEAN : h < SEA - 14 ? BIOME.DEEP_OCEAN : temp > 0.26 ? BIOME.WARM_OCEAN : BIOME.OCEAN;
     } else if (biome < 0) {
       const hills = mountain > 0.03 && mountain < 0.34 && h >= 70;   // the feet of the mountains
-      if (h >= 88 && mountain > 0.3) biome = h >= 103 ? BIOME.SNOWY_PEAKS : BIOME.MOUNTAINS;
+      if (v8 ? h >= 112 && mountain > 0.3 : h >= 88 && mountain > 0.3) biome = h >= (v8 ? 165 : 103) ? BIOME.SNOWY_PEAKS : BIOME.MOUNTAINS;
       else if (temp > 0.31 && humid < 0.08) {
         const rise = smoothstep(0.1, 0.24, v) * smoothstep(SEA - 1, SEA + 5, h);   // (no tablelands standing in the sea)
         if (rise > 0) {
@@ -341,7 +407,7 @@ export class World {
       else if (humid > -0.04) biome = v > 0.3 ? BIOME.BIRCH_FOREST : v < -0.36 ? BIOME.FLOWER_FOREST : BIOME.FOREST;
       else biome = hills || v < -0.42 ? BIOME.MEADOW : v2 < -0.42 ? BIOME.SUNFLOWER : BIOME.PLAINS;
     }
-    h = Math.max(4, Math.min(CH - 14, Math.round(h)));
+    h = Math.max(v8 ? 10 : 4, Math.min(v8 ? CH - 24 : OLD_CH - 14, Math.round(h)));
     // the strip where the land meets the sea
     if (h <= SEA + 1 && h >= SEA - 1 && biome < BIOME.OCEAN && !FROZEN.has(biome) && biome !== BIOME.MOUNTAINS && biome !== BIOME.SWAMP && biome !== BIOME.MUSHROOM && biome !== BIOME.BADLANDS) biome = BIOME.BEACH;
     return { h, biome };
@@ -356,7 +422,7 @@ export class World {
     const ridge = 1 - Math.abs(this.nRidge.noise2(x * 0.011, z * 0.011));
     let h = c < -0.25 ? SEA - 2 + (c + 0.25) * 60 : SEA + 1 + (c + 0.25) * 24;
     h += d * 4 + mountain * (ridge * ridge * 44 + 6);
-    h = Math.max(4, Math.min(CH - 14, Math.round(h)));
+    h = Math.max(4, Math.min(OLD_CH - 14, Math.round(h)));
     const temp = this.nTemp.noise2(x * 0.0013, z * 0.0013) + d * 0.04;
     const humid = this.nHumid.noise2(x * 0.0016 + 30, z * 0.0016);
     let biome;
@@ -396,6 +462,9 @@ export class World {
     const H = new Int16Array(W * W), BI = new Uint8Array(W * W);
     // land first seen before 1.8 is made exactly as it was then
     const g4 = this.genAt(cx, cz) >= 4;
+    // (generator 8's mountains are far taller: rock, snow and the tree line are higher up them)
+    const g8 = this.genAt(cx, cz) >= 8;
+    const ROCK = g8 ? 118 : 92, SNOW = g8 ? 158 : 100, SNOWG = g8 ? 150 : 96, TREE = g8 ? 150 : 108;
     let maxH = SEA;
     for (let dz = 0; dz < W; dz++) {
       for (let dx = 0; dx < W; dx++) {
@@ -472,10 +541,10 @@ export class World {
           else if (biome === BIOME.ICE_SPIKES) top = B.snow;
           else if (biome === BIOME.MUSHROOM) top = B.mycelium;
           else if (biome === BIOME.OLD_TAIGA) top = this.nSurf.noise2(x * 0.09 + 40, z * 0.09) > -0.15 ? B.podzol : B.grass;
-          else if (biome === BIOME.SNOWY_PEAKS || h > 92) {
+          else if (biome === BIOME.SNOWY_PEAKS || h > ROCK) {
             if (slope >= 3) { top = fill = B.stone; }
-            if (h >= 100 + (sn * 4 | 0)) top = slope >= 4 ? B.stone : sn > 0.45 ? B.packed_ice : B.snow;
-            else if (h >= 96 && slope < 3) top = B.snowy_grass;
+            if (h >= SNOW + (sn * 4 | 0)) top = slope >= 4 ? B.stone : sn > 0.45 ? B.packed_ice : B.snow;
+            else if (h >= SNOWG && slope < 3) top = B.snowy_grass;
           }
         } else if (h < SEA - 1) {
           top = fill = g4 && biome === BIOME.SWAMP ? (sn > 0.25 ? B.clay : B.dirt) : sn > 0.35 ? B.gravel : sn < -0.45 ? B.clay : B.sand;
@@ -487,11 +556,12 @@ export class World {
           top = fill = B.sand; depth = 4; under = B.sandstone;
         } else if (biome === BIOME.SNOWY) {
           top = B.snowy_grass;
-        } else if (biome === BIOME.MOUNTAINS || h > 92) {
+        } else if (biome === BIOME.MOUNTAINS || h > ROCK) {
           if (slope >= 3) { top = fill = B.stone; }
-          if (h >= 100 + (sn * 4 | 0)) top = slope >= 4 ? B.stone : B.snow;
-          else if (h >= 96 && slope < 3) top = B.snowy_grass;
+          if (h >= SNOW + (sn * 4 | 0)) top = slope >= 4 ? B.stone : B.snow;
+          else if (h >= SNOWG && slope < 3) top = B.snowy_grass;
         }
+        if (g8 && slope >= 5 && h > SEA + 3) top = fill = B.stone;   // (cliffs are bare rock)
         const colTop = Math.max(h, SEA);
         for (let y = 0; y <= colTop; y++) {
           let id;
@@ -522,13 +592,13 @@ export class World {
     else {
       carveTunnels(this, chunk); placeOres(this, chunk);
       const gv = this.genAt(cx, cz);
-      if (gv >= DARK_GEN2) { carveDeepDark(this, chunk, (lx, lz) => H[(lz + R) * W + lx + R]); sculkPass(this, chunk, true); }
+      if (gv >= DARK_GEN2) { carveDeepDark(this, chunk, (lx, lz) => H[(lz + R) * W + lx + R]); sculkPass(this, chunk, true, gv >= 8); }
       else if (gv >= DARK_GEN) sculkPass(this, chunk);
     }
 
     // Trees: origins may lie up to R blocks outside so canopies cross chunk borders cleanly.
     // No trees grow on structure footprints (village houses, roads, temples...).
-    const keepClear = structurePartsNear(this, cx, cz, R + 3, g4);
+    const keepClear = structurePartsNear(this, cx, cz, R + 3, g4, !g8);
     for (let dz = 0; dz < W; dz++) {
       for (let dx = 0; dx < W; dx++) {
         const x = x0 + dx - R, z = z0 + dz - R;
@@ -537,12 +607,12 @@ export class World {
           // the lands of 1.8 (they are only ever found in land made from then on)
           const T = TREES[biome];
           if (!T || hash3(seed ^ 0x7ee5, x, 7, z) >= T[0]) continue;
-          if (T[2] ? (h > SEA - 4 || h < SEA - 22) : (h <= SEA + 1 || h > 108)) continue;
+          if (T[2] ? (h > SEA - 4 || h < SEA - 22) : (h <= SEA + 1 || h > TREE)) continue;
           if (keepClear.length && keepClear.some((p) => x >= p.minX - 3 && x <= p.maxX + 3 && z >= p.minZ - 3 && z <= p.maxZ + 3)) continue;
           this.placeTree(chunk, T[1](hash3(seed ^ 0x51, x, 3, z)), x, h + 1, z, hash3(seed, x, 11, z));
           continue;
         }
-        if (h <= SEA + 1 || h > 108) continue;
+        if (h <= SEA + 1 || h > TREE) continue;
         if (keepClear.length && keepClear.some((p) => x >= p.minX - 3 && x <= p.maxX + 3 && z >= p.minZ - 3 && z <= p.maxZ + 3)) continue;
         const chance = [0.004, 0.05, 0, 0.03, 0.012, 0.008, 0.02, 0.07, 0.06][biome];
         if (hash3(seed ^ 0x7ee5, x, 7, z) >= chance) continue;
@@ -634,14 +704,15 @@ export class World {
     const edits = this.edits.get(ckey(cx, cz));
     if (edits) {
       for (const [i, v] of edits) {
-        const id = v & 255;
+        const id = vId(v), meta = vMeta(v);
+        if (!BLOCKS[id]) continue;   // (a block this version does not know)
         blocks[i] = id;
-        if (v >> 8 || chunk.meta) {
+        if (meta || chunk.meta) {
           if (!chunk.meta) chunk.meta = new Uint8Array(CS * CS * CH);
-          chunk.meta[i] = v >> 8;
+          chunk.meta[i] = meta;
         }
         // flowing water or lava gets another look (it may have been cut off from its source)
-        if (v >> 8 && (id === B.water || id === B.lava)) this.liquidLoaded.push([x0 + (i & 15), i >> 8, z0 + ((i >> 4) & 15)]);
+        if (meta && (id === B.water || id === B.lava)) this.liquidLoaded.push([x0 + (i & 15), i >> 8, z0 + ((i >> 4) & 15)]);
       }
     }
 

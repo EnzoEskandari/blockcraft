@@ -1,4 +1,5 @@
 // Three.js setup: chunk shader, sky, sun/moon, clouds, block highlight, first-person hand.
+import { CH } from './constants.js';
 import * as THREE from 'three';
 import { G, isTouchDevice } from './game.js';
 import { atlasData, TILES, TEX, ICONS } from './textures.js';
@@ -1046,7 +1047,7 @@ function findLamp() {
     if (!ch || ch.emitters <= 0) continue;
     const blocks = ch.blocks;
     const x0 = Math.max(cx - RX, chx << 4), x1 = Math.min(cx + RX, (chx << 4) + 15), z0 = Math.max(cz - RX, chz << 4), z1 = Math.min(cz + RX, (chz << 4) + 15);
-    for (let y = Math.max(1, cy - RY); y <= Math.min(126, cy + RY); y++) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
+    for (let y = Math.max(1, cy - RY); y <= Math.min(CH - 2, cy + RY); y++) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
       const id = blocks[(y << 8) | ((z & 15) << 4) | (x & 15)];
       if (!LAMPS.has(id)) continue;
       const level = BLOCKS[id].light;
@@ -1692,7 +1693,7 @@ export function updateSky(time, dt, underwater, inLava) {
   R.brightStars.material.opacity = R.stars.material.opacity * (0.8 + 0.2 * Math.sin(performance.now() / 700));
 
   const cu = R.cloudUniforms;
-  R.clouds.position.set(cam.x, 132.5, cam.z);   // (above the highest peaks)
+  R.clouds.position.set(cam.x, 196.5, cam.z);   // (where Minecraft's are: tall mountains reach up through them)
   cu.uOffset.value.set(G.cloudDrift || 0, 0);
   G.cloudDrift = ((G.cloudDrift || 0) + dt * (1.2 + wx.rain * 1.6)) % 768;
   const cb = (0.25 + 0.75 * day) * (1 - 0.3 * wx.over - 0.3 * wx.dark) + wx.flash * 0.5;

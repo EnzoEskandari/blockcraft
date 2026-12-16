@@ -10,8 +10,9 @@
 // it cannot reach you it fires a sonic boom that goes through walls and armour. Left in peace for a minute,
 // it digs back down.
 // Everything here runs on the host; guests see the Warden as they see any other mob.
+import { CH } from './constants.js';
 import { G } from './game.js';
-import { B } from './blocks.js';
+import { B, BLOCKS, RENDER, ID } from './blocks.js';
 import { R } from './render.js';
 import { sfx } from './audio.js';
 import { moveBox, boxBlocked } from './physics.js';
@@ -221,6 +222,10 @@ Object.assign(MOB_TYPES, {
 });
 
 // ---------------------------------------------------------------- vibrations, sensors and shriekers
+// (1.13.2) What someone wears: resonite boots make no sound sculk can hear (a guest's armour comes in their
+// state as "helmet,chestplate,leggings,boots" numbers)
+const wearing = (q, slot, id) => (q === G.player ? !!(q.armor && q.armor[slot] && q.armor[slot].id === id) : String(q.worn || '').split(',')[slot] == id);
+export const silentFeet = (q) => wearing(q, 3, ID.resonite_boots);
 const queue = [];
 // Something made a vibration at (x, y, z): `who` is the player who made it, if one did (only on the host)
 export function vibe(x, y, z, kind, who = null) {
@@ -249,7 +254,7 @@ export function tickDeepDark(dt) {
     for (const q of ps) {
       const last = steps.get(q);
       steps.set(q, { x: q.pos.x, y: q.pos.y, z: q.pos.z });
-      if (!last || q.sneaking || q.flying || q.sleeping) continue;
+      if (!last || q.sneaking || q.flying || q.sleeping || silentFeet(q)) continue;
       const moved = Math.hypot(q.pos.x - last.x, q.pos.z - last.z) + Math.abs(q.pos.y - last.y) * 0.6;
       if (moved > 0.5 && moved < 20) vibe(q.pos.x, q.pos.y, q.pos.z, 'step', q);
     }
@@ -281,7 +286,7 @@ function listen(w, v, player) {
   let shrieker = null, sd = Infinity;
   for (let dy = -8; dy <= 8; dy++) {
     const y = Y + dy;
-    if (y < 1 || y > 126) continue;
+    if (y < 1 || y > CH - 2) continue;
     for (let dz = -8; dz <= 8; dz++) for (let dx = -8; dx <= 8; dx++) {
       const id = w.getBlock(X + dx, y, Z + dz);
       if (id !== B.sculk_sensor && id !== B.sculk_shrieker) continue;
@@ -375,7 +380,7 @@ export function applyDarkness(dt) {
     if (R.skyUniforms) { const su = R.skyUniforms; mixc(su.uTop.value); mixc(su.uHorizon.value); su.uSunset.value *= 1 - cave; su.uHalo.value *= 1 - cave; }
     if (R.sun) { R.sun.visible = R.moon.visible = R.clouds.visible = cave < 0.5 && R.sun.visible; R.stars.visible = R.stars.visible && cave < 0.5; }
   }
-  const on = p && p.effects && p.effects.darkness > 0 && !p.dead;
+  const on = p && p.effects && p.effects.darkness > 0 && !p.dead && !wearing(p, 0, ID.resonite_helmet);   // (a resonite helmet keeps it out)
   const want = on ? 0.62 + 0.3 * Math.sin(G.clock * 2.4) : 0;
   dark += (want - dark) * Math.min(1, dt * (on ? 2 : 1.2));
   if (dark < 0.005) dark = 0;
@@ -413,4 +418,34 @@ G.onVfx = (t, a) => {
     return;
   }
   if (otherVfx) otherVfx(t, a);
+};
+
+// ---------------------------------------------------------------- sculk catalysts (1.13.2)
+// A creature that dies within 8 blocks of a sculk catalyst feeds it: the catalyst blooms, and sculk spreads over
+// the ground where it fell, more of it the more experience the creature was worth, with now and then a sensor
+// or a shrieker growing out of it (one that cannot call the Warden, as in Minecraft).
+const spreadable = (id) => { const b = BLOCKS[id]; return !!(b && id && b.solid && b.opaque && b.hardness >= 0 && b.render === RENDER.CUBE && !b.light && id !== B.chest && id !== B.sculk && id !== B.sculk_catalyst && id !== B.spawner); };
+G.onMobDied = (m, xp) => {
+  const w = G.world;
+  if (!w || w.empty || !isHost()) return;
+  const X = Math.floor(m.pos.x), Y = Math.floor(m.pos.y), Z = Math.floor(m.pos.z);
+  let cat = null;
+  for (let dy = -8; dy <= 8 && !cat; dy++) for (let dz = -8; dz <= 8 && !cat; dz++) for (let dx = -8; dx <= 8; dx++) if (w.getBlock(X + dx, Y + dy, Z + dz) === B.sculk_catalyst) { cat = [X + dx, Y + dy, Z + dz]; break; }
+  if (!cat) return;
+  sfx('sculk_click', { x: cat[0] + 0.5, y: cat[1] + 1, z: cat[2] + 0.5 }, { vol: 1.2 });
+  if (G.net) G.net.vfx('sk', [cat[0], cat[1], cat[2], 0]);
+  sensorFx(cat[0], cat[1], cat[2]);
+  let n = 3 + Math.min(20, (xp | 0) * 2);
+  for (let t = 0; t < n * 4 && n > 0; t++) {
+    const x = X + Math.round((rand() - 0.5) * 7), z = Z + Math.round((rand() - 0.5) * 7);
+    for (let y = Y + 2; y >= Y - 3; y--) {
+      if (!spreadable(w.getBlock(x, y, z)) || w.getBlock(x, y + 1, z) !== 0) continue;
+      w.setBlock(x, y, z, B.sculk);
+      const r = rand();
+      if (r < 0.06) w.setBlock(x, y + 1, z, B.sculk_sensor);
+      else if (r < 0.08) w.setBlock(x, y + 1, z, B.sculk_shrieker);
+      n--;
+      break;
+    }
+  }
 };

@@ -12,6 +12,7 @@ import { randomBook, randomlyEnchanted } from './enchant.js';
 import { CS, CH, SEA, BIOME } from './constants.js';
 import { NB, NETHER_LAVA, strongholds } from './dims.js';
 import { deepDark, DARK_GEN, DARK_GEN2 } from './caves.js';
+import { SB } from './siftland.js';
 
 const ckey = (cx, cz) => (cx + 32768) * 65536 + (cz + 32768);
 const DIRV = [[0, 1], [-1, 0], [0, -1], [1, 0]]; // facing meta -> (dx, dz)
@@ -277,7 +278,7 @@ function makeCtx(world, chunk, plan) {
       return blocks[(y << 8) | ((z - z0) << 4) | (x - x0)];
     },
     // (a structure begun in old land and finished in new stands on the ground that is really there)
-    ground: plan.gen < NEW && world.dim === 'overworld' && world.genAt(chunk.cx, chunk.cz) >= NEW ? (x, z) => world.column(x, z).h : (x, z) => plan.ground(x, z),
+    ground: (plan.gen < NEW && world.dim === 'overworld' && world.genAt(chunk.cx, chunk.cz) >= NEW) || (plan.pre8 && world.genAt(chunk.cx, chunk.cz) >= 8) ? (x, z) => world.column(x, z).h : (x, z) => plan.ground(x, z),
     chest(x, y, z, loot, facing = 0) {
       ctx.set(x, y, z, B.chest, facing);
       if (inside(x, z)) world.lootChests.set(`${x},${y},${z}`, loot);
@@ -1759,7 +1760,7 @@ function strongholdPlans(world) {
 // them, its rules from then on (ok4, and plan with plan.v4 set). New kinds are added at the end only: a
 // kind's place in this list is part of how its spots are picked.
 const isLand = (c) => c.h > SEA + 1;
-const near = (plan, world, name, x, z, dist) => nearStructure(world, name, x, z, dist, plan.v4);
+const near = (plan, world, name, x, z, dist) => nearStructure(world, name, x, z, dist, plan.v4, plan.pre8);
 // The kind of village each land has (1.8)
 const VILLAGE_LANDS = {
   [BIOME.PLAINS]: 'plains', [BIOME.SUNFLOWER]: 'plains', [BIOME.MEADOW]: 'meadow', [BIOME.DESERT]: 'desert', [BIOME.BADLANDS]: 'badlands', [BIOME.SAVANNA]: 'savanna',
@@ -2038,6 +2039,11 @@ function planGreatCity(world, plan, x, z, c, rng) {
 
 function buildGreatCity(ctx, part) {
   const { x: cx, y: fy, z: cz } = part;
+  // (cities in land first seen from 1.13.2 on are built of deepslate bricks, as in Minecraft, and lit by soul
+  // lanterns and candles; those begun before are finished in blackstone, as they were begun)
+  const v8 = ctx.plan.gen >= 8;
+  const BR = v8 ? B.deepslate_bricks : B.polished_blackstone_bricks, CR = v8 ? B.cracked_deepslate_bricks : B.cracked_polished_blackstone_bricks;
+  const CHI = v8 ? B.chiseled_deepslate : B.chiseled_polished_blackstone, TILE = v8 ? B.deepslate_tiles : B.polished_blackstone_bricks;
   const H = (x, y, z, s) => ctx.h(x, y, z, s);
   const x0 = Math.max(part.minX, ctx.x0), x1 = Math.min(part.maxX, ctx.x0 + CS - 1);
   const z0 = Math.max(part.minZ, ctx.z0), z1 = Math.min(part.maxZ, ctx.z0 + CS - 1);
@@ -2047,7 +2053,7 @@ function buildGreatCity(ctx, part) {
   const brick = (x, y, z) => {
     const r = H(x, y, z, 410);
     if (y - fy < 3 && r < 0.3 - (y - fy) * 0.08) return B.sculk;
-    return r < 0.42 ? (r < 0.36 ? B.cracked_polished_blackstone_bricks : B.cobbled_deepslate) : B.polished_blackstone_bricks;
+    return r < 0.42 ? (r < 0.36 ? CR : B.cobbled_deepslate) : BR;
   };
   // ---- the cavern and the ground of the city
   for (let wz = z0; wz <= z1; wz++) for (let wx = x0; wx <= x1; wx++) {
@@ -2061,7 +2067,7 @@ function buildGreatCity(ctx, part) {
     const square = Math.abs(dx) <= 32 && Math.abs(dz) <= 20;
     const patch = H(wx >> 2, 0, wz >> 2, 401) < 0.5 && H(wx, 1, wz, 402) < 0.9;
     let floor;
-    if (avenue || cross || ring || square) floor = H(wx, 2, wz, 403) < 0.18 ? B.sculk : H(wx, 3, wz, 404) < 0.2 ? B.cracked_polished_blackstone_bricks : B.polished_blackstone_bricks;
+    if (avenue || cross || ring || square) floor = H(wx, 2, wz, 403) < 0.18 ? B.sculk : H(wx, 3, wz, 404) < 0.2 ? CR : TILE;
     else floor = patch ? B.sculk : H(wx, 4, wz, 405) < 0.35 ? B.cobbled_deepslate : B.deepslate;
     ctx.set(wx, fy - 1, wz, floor);
     for (let y = fy; y <= roof; y++) ctx.set(wx, y, wz, 0);
@@ -2069,6 +2075,7 @@ function buildGreatCity(ctx, part) {
     // sensors and shriekers out on the open ground; bones and soul sand here and there
     if (!avenue && !square && !cross && floor === B.sculk) {
       const r2 = H(wx, 6, wz, 407);
+      if (v8 && r2 > 0.996) ctx.set(wx, fy, wz, B.sculk_catalyst);
       if (r2 < 0.03) ctx.set(wx, fy, wz, B.sculk_sensor);
       else if (r2 < 0.045) ctx.set(wx, fy, wz, B.sculk_shrieker, 1);
     } else if (!avenue && !square && H(wx, 7, wz, 408) < 0.004) ctx.set(wx, fy, wz, B.bone_block);
@@ -2084,6 +2091,16 @@ function buildGreatCity(ctx, part) {
     if (!near(px - 2, px + 2, pz - 2, pz + 2)) continue;
     for (let ox = -1; ox <= 1; ox++) for (let oz = -1; oz <= 1; oz++) for (let y = fy - 1; y <= fy + 50; y++) ctx.set(px + ox, y, pz + oz, B.basalt);
   }
+  // ---- (1.13.2) soul lanterns along the avenue and the ring road, on posts of chiseled deepslate
+  if (v8) {
+    const post = (px, pz) => {
+      if (!near(px, px, pz, pz)) return;
+      for (let k = 0; k < 3; k++) ctx.set(px, fy + k, pz, k === 2 ? CHI : B.deepslate_tiles);
+      ctx.set(px, fy + 3, pz, B.soul_lantern);
+    };
+    for (let dz = -GREAT_R + 10; dz < -22; dz += 8) { post(cx - 6, cz + dz); post(cx + 6, cz + dz); }
+    for (let a = 0; a < 40; a++) { const ang = a / 40 * Math.PI * 2; post(Math.round(cx + Math.cos(ang) * 60.5), Math.round(cz + Math.sin(ang) * 60.5)); }
+  }
   // ---- towers and houses
   for (const b of part.parts) {
     const { hw, hd, h } = b;
@@ -2093,7 +2110,7 @@ function buildGreatCity(ctx, part) {
     for (let lz = -hd; lz <= hd; lz++) for (let lx = -hw; lx <= hw; lx++) {
       const wx = b.x + lx, wz = b.z + lz;
       const edge = Math.abs(lx) === hw || Math.abs(lz) === hd, corner = Math.abs(lx) === hw && Math.abs(lz) === hd;
-      ctx.set(wx, fy - 1, wz, B.polished_blackstone_bricks);
+      ctx.set(wx, fy - 1, wz, BR);
       if (!edge && b.kind === 'house') ctx.set(wx, fy, wz, (lx + lz) & 1 ? B.gray_wool : B.light_gray_wool);   // (carpet)
       const fallen = b.kind === 'house' ? 0.5 : 0.25;
       for (let k = b.kind === 'house' && !edge ? 1 : 0; k <= h; k++) {
@@ -2101,11 +2118,11 @@ function buildGreatCity(ctx, part) {
         if (!edge) { ctx.set(wx, y, wz, 0); continue; }
         // windows in the towers; the tops of the walls fallen in places
         if (b.kind === 'tower' && !corner && k % 5 === 3 && (lx === 0 || lz === 0)) { ctx.set(wx, y, wz, 0); continue; }
-        ctx.set(wx, y, wz, H(wx, y, wz, 412) < (k / h) * fallen ? 0 : corner ? B.chiseled_polished_blackstone : brick(wx, y, wz));
+        ctx.set(wx, y, wz, H(wx, y, wz, 412) < (k / h) * fallen ? 0 : corner ? CHI : brick(wx, y, wz));
       }
       if (b.kind === 'tower') {
         // a floor every six blocks, a crenellated top
-        for (let k = 6; k < h; k += 6) if (!edge && !(lx === 0 && lz === 0)) ctx.set(wx, fy + k, wz, B.polished_blackstone_bricks);
+        for (let k = 6; k < h; k += 6) if (!edge && !(lx === 0 && lz === 0)) ctx.set(wx, fy + k, wz, BR);
         if (edge && (lx + lz) % 2 === 0) ctx.set(wx, fy + h + 1, wz, brick(wx, fy + h + 1, wz));
       } else if (H(wx, fy + h + 1, wz, 413) < 0.55) ctx.set(wx, fy + h + 1, wz, edge ? B.cobbled_deepslate_slab : B.blackstone_slab);
     }
@@ -2113,6 +2130,7 @@ function buildGreatCity(ctx, part) {
     const qx = door[0] ? -Math.sign(door[0]) * (hw - 1) : hw - 1, qz = door[1] ? -Math.sign(door[1]) * (hd - 1) : hd - 1;
     ctx.chest(b.x + qx, fy, b.z + qz, 'ancient_city', door[1] > 0 ? 0 : door[1] < 0 ? 2 : door[0] > 0 ? 3 : 1);
     ctx.set(b.x - qx, fy, b.z - qz, B.sculk_sensor);
+    if (v8) { ctx.set(b.x + qx, fy, b.z - qz, B.candle); ctx.set(b.x - qx, fy, b.z + qz, B.candle); if (b.kind === 'tower') ctx.set(b.x, fy + 6, b.z + 1, B.soul_lantern); }
     ctx.set(b.x + door[0] * 2 + (door[0] ? 0 : 2), fy, b.z + door[1] * 2 + (door[1] ? 0 : 2), B.sculk_shrieker, 1);
   }
   // ---- the monument at the heart, facing down the avenue (towards -z)
@@ -2121,7 +2139,7 @@ function buildGreatCity(ctx, part) {
     // its square: a raised floor with a step up all round
     for (let dz = -20; dz <= 20; dz++) for (let dx = -32; dx <= 32; dx++) {
       const edge = Math.abs(dx) === 32 || Math.abs(dz) === 20;
-      ctx.set(cx + dx, fy, cz + dz, edge ? B.cobbled_deepslate_slab : H(cx + dx, fy, cz + dz, 420) < 0.12 ? B.sculk : B.polished_blackstone_bricks);
+      ctx.set(cx + dx, fy, cz + dz, edge ? B.cobbled_deepslate_slab : H(cx + dx, fy, cz + dz, 420) < 0.12 ? B.sculk : BR);
     }
     const base = fy + 1;   // (the floor of the square: the monument stands on it)
     // the head and shoulders: a mass of bricks, stepping down to either side
@@ -2130,12 +2148,12 @@ function buildGreatCity(ctx, part) {
       const top = ax <= 13 ? 23 : ax <= 18 ? 18 - (ax - 14) : 13 - (ax - 19) * 2;
       if (top < 0) continue;
       const deep = ax <= 13 ? 8 : 5;
-      for (let dz = 0; dz <= deep; dz++) for (let k = 0; k <= top; k++) ctx.set(cx + dx, base + k, cz + dz, dz === 0 && ax <= 13 ? B.chiseled_polished_blackstone : brick(cx + dx, base + k, cz + dz));
+      for (let dz = 0; dz <= deep; dz++) for (let k = 0; k <= top; k++) ctx.set(cx + dx, base + k, cz + dz, dz === 0 && ax <= 13 ? CHI : brick(cx + dx, base + k, cz + dz));
     }
     // ears, sweeping up and out from the top of the head (the Warden's)
     for (const sd of [-1, 1]) for (let k = 0; k < 9; k++) {
       const ex = cx + sd * (13 + k), ey = base + 22 + k;
-      for (let w = 0; w < 2; w++) { ctx.set(ex, ey + w, cz + 1, RD); ctx.set(ex, ey + w, cz + 2, B.chiseled_polished_blackstone); }
+      for (let w = 0; w < 2; w++) { ctx.set(ex, ey + w, cz + 1, RD); ctx.set(ex, ey + w, cz + 2, CHI); }
     }
     // the face: the great frame of reinforced deepslate, open inside, 19 wide and 16 high
     for (let dx = -10; dx <= 10; dx++) for (let k = 0; k <= 17; k++) {
@@ -2151,11 +2169,50 @@ function buildGreatCity(ctx, part) {
     }
     // four tall pillars before it, and the chests of the city's keepers
     for (const sd of [-1, 1]) for (const oz of [-8, -16]) for (let k = 0; k < 22; k++) {
-      const id = k > 19 ? B.chiseled_polished_blackstone : B.basalt;
+      const id = k > 19 ? CHI : B.basalt;
       ctx.set(cx + sd * 18, base + k, cz + oz, id); ctx.set(cx + sd * 18 + sd, base + k, cz + oz, id);
+    }
+    if (v8) for (const sd of [-1, 1]) {
+      for (const oz of [-8, -16]) ctx.set(cx + sd * 18, base + 22, cz + oz, B.soul_lantern);
+      for (const ox of [3, 8, 13]) ctx.set(cx + sd * ox, base, cz - 1, B.candle);
     }
     for (const ox of [-6, 6]) ctx.chest(cx + ox, base, cz - 4, 'ancient_city', 0);
     ctx.chest(cx - 24, base, cz + 4, 'ancient_city', 0); ctx.chest(cx + 24, base, cz + 4, 'ancient_city', 0);
+  }
+}
+
+// ---------------------------------------------------------------- the Monarch's hollow (the Sift, 1.13.2)
+// A round clearing cut into the Sift's land, ringed by twelve tall arches of bone capped with reinforced
+// deepslate and lit by soul lanterns, with a pool of ichor in the middle. Over it hangs the Monarch (sift.js).
+function planMonarchHollow(world, plan, x, z, c) {
+  if (c.biome === SB.HUSK || c.pool || c.h > 96) return false;
+  const y = c.h;
+  plan.add({ minX: x - 22, maxX: x + 22, minZ: z - 22, maxZ: z + 22, x, y, z, build: buildMonarchHollow });
+  plan.mobs.push({ type: 'monarch', x: x + 0.5, y: y + 10, z: z + 0.5, key: `${plan.key}:monarch` });
+  return true;
+}
+function buildMonarchHollow(ctx, part) {
+  const { x: cx, y: fy, z: cz } = part;
+  for (let wz = part.minZ; wz <= part.maxZ; wz++) for (let wx = part.minX; wx <= part.maxX; wx++) {
+    if (!ctx.inside(wx, wz)) continue;
+    const d = Math.hypot(wx - cx, wz - cz);
+    if (d > 21.5) continue;
+    for (let y = fy - 6; y < fy; y++) if (ctx.get(wx, y, wz) === 0) ctx.set(wx, y, wz, B.deepslate);
+    ctx.set(wx, fy, wz, d < 4.5 ? B.bone_block : d > 19.5 ? B.bone_block : B.sift_sculk);
+    for (let y = fy + 1; y <= fy + 40; y++) ctx.set(wx, y, wz, 0);
+    if (d < 3.5) { ctx.set(wx, fy, wz, B.ichor); ctx.set(wx, fy - 1, wz, B.ichor); }
+    else if (d > 6 && d < 19 && ctx.h(wx, 0, wz, 501) < 0.25) ctx.set(wx, fy + 1, wz, B.sift_sprouts);
+  }
+  // the arches: pairs of bone pillars joined at the top
+  for (let i = 0; i < 12; i++) {
+    const a = i / 12 * Math.PI * 2;
+    for (const off of [-0.09, 0.09]) {
+      const px = Math.round(cx + Math.cos(a + off) * 18), pz = Math.round(cz + Math.sin(a + off) * 18);
+      for (let k = 1; k <= 11; k++) ctx.set(px, fy + k, pz, B.bone_block);
+      ctx.set(px, fy + 12, pz, B.reinforced_deepslate);
+    }
+    const mx = Math.round(cx + Math.cos(a) * 18), mz = Math.round(cz + Math.sin(a) * 18);
+    ctx.set(mx, fy + 12, mz, B.reinforced_deepslate); ctx.set(mx, fy + 13, mz, B.soul_lantern);
   }
 }
 
@@ -2169,13 +2226,15 @@ TYPES.push(
   // (1.13.1) the great Ancient Cities, in the great caverns of the Deep Dark; the first kind stands only where
   // some of its land had been seen before
   { name: 'great_city', since: DARK_GEN2, spacing: 34, sep: 12, chance: 0.95, radius: GREAT_R + 2, ok: (c) => c.h >= 58, plan: planGreatCity },
+  // (1.13.2) the Monarch's hollow, in the Sift
+  { name: 'monarch_hollow', dim: 'sift', since: 8, spacing: 30, sep: 8, chance: 0.9, radius: 24, ok: () => true, plan: planMonarchHollow },
 );
 const dimOf = (T) => T.dim || 'overworld';
 const TYPE_BY_NAME = Object.fromEntries(TYPES.map((t, i) => [t.name, { ...t, index: i }]));
 TYPES.forEach((t, i) => { t.index = i; });
 
 // The plan a region makes of its structure under the old rules or the new ones, or null
-function buildPlan(world, T, rx, rz, v4) {
+function buildPlan(world, T, rx, rz, v4, pre8 = false) {
   const salt = 0x9e37 + T.index * 7919;
   if (hash3(world.seed ^ salt, rx, 0, rz) > T.chance) return null;
   const span = T.spacing - T.sep;
@@ -2183,12 +2242,12 @@ function buildPlan(world, T, rx, rz, v4) {
   const ocz = rz * T.spacing + Math.floor(hash3(world.seed ^ salt, rx, 2, rz) * span);
   const x = ocx * CS + 8, z = ocz * CS + 8;
   // (old rules are worked out on the land as it was, wherever that is)
-  const colAt = v4 || world.dim !== 'overworld' ? (px, pz) => world.column(px, pz) : (px, pz) => world.columnOld(px, pz);
+  const colAt = !v4 && world.dim === 'overworld' ? (px, pz) => world.columnOld(px, pz) : pre8 && world.dim === 'overworld' ? (px, pz) => world.columnPre8(px, pz) : (px, pz) => world.column(px, pz);
   const col = colAt(x, z);
   if (!(v4 && T.ok4 ? T.ok4(col) : T.ok(col))) return null;
   const hcache = new Map();
   const plan = {
-    type: T.name, key: `${T.name}:${rx}:${rz}`, rx, rz, x, z, v4, parts: [], mobs: [],
+    type: T.name, key: `${T.name}:${rx}:${rz}`, rx, rz, x, z, v4, pre8, parts: [], mobs: [],
     minX: x, maxX: x, minZ: z, maxZ: z,
     ground(px, pz) {
       const k = px + ',' + pz;
@@ -2223,8 +2282,25 @@ function oldPlan(world, T, rx, rz) {
 // The structure a region really has. A world that began in 1.8 or later follows the new rules. In an
 // older one, a structure of the old rules that reaches into land someone has seen stays, built as it
 // always was; anywhere else the new rules decide, and their structures keep wholly to unseen land.
+// (1.13.2) From generator 8 the land itself is shaped differently. A structure any of whose land had been seen
+// before is planned on the land as it was then, exactly as it always was; anywhere else it is planned on the new
+// land, and stands only if all of it is new.
 function regionPlan(world, T, rx, rz) {
-  const key = `${T.name}:${rx}:${rz}`;
+  if (world.dim !== 'overworld' || !world.hasPre8) return regionPlanOn(world, T, rx, rz, false);
+  const key = `v8:${T.name}:${rx}:${rz}`;
+  const cache = world.structureCache;
+  if (cache.has(key)) return cache.get(key);
+  cache.set(key, null);
+  let plan = regionPlanOn(world, T, rx, rz, true);
+  if (!plan || world.genOver(plan.minX, plan.maxX, plan.minZ, plan.maxZ) >= 8) {
+    plan = regionPlanOn(world, T, rx, rz, false);
+    if (plan && world.genOver(plan.minX, plan.maxX, plan.minZ, plan.maxZ) < 8) plan = null;
+  }
+  cache.set(key, plan);
+  return plan;
+}
+function regionPlanOn(world, T, rx, rz, pre8) {
+  const key = `${T.name}:${rx}:${rz}${pre8 ? ':p8' : ''}`;
   const cache = world.structureCache;
   if (cache.has(key)) return cache.get(key);
   cache.set(key, null);
@@ -2232,19 +2308,19 @@ function regionPlan(world, T, rx, rz) {
   if (T.until || T.since > NEW) {
     // Kinds that changed after 1.8: the old kind stands only where part of its land had been seen before
     // the change (so it is finished as it was begun), the new kind only where none of its land had been
-    plan = buildPlan(world, T, rx, rz, true);
+    plan = buildPlan(world, T, rx, rz, true, pre8);
     if (plan) {
       const g = world.genOver(plan.minX, plan.maxX, plan.minZ, plan.maxZ);
       if ((T.until && g >= T.until) || (T.since > NEW && g < T.since)) plan = null; else plan.gen = g;
     }
   } else if (!world.mixed) {
-    plan = buildPlan(world, T, rx, rz, true);
+    plan = buildPlan(world, T, rx, rz, true, pre8);
     if (plan) plan.gen = NEW;
   } else {
     const old = oldPlan(world, T, rx, rz);
     if (old && old.gen < NEW) plan = old;
     else {
-      const nw = buildPlan(world, T, rx, rz, true);
+      const nw = buildPlan(world, T, rx, rz, true, pre8);
       if (nw && world.genOver(nw.minX, nw.maxX, nw.minZ, nw.maxZ) >= NEW) { plan = nw; plan.gen = NEW; }
     }
   }
@@ -2254,13 +2330,14 @@ function regionPlan(world, T, rx, rz) {
 
 // Is a structure of the given type centred within `dist` blocks of (x, z)? (v4: among the structures
 // that are really there; otherwise among those of the old rules, as an old structure being planned saw them)
-function nearStructure(world, name, x, z, dist, v4 = true) {
+// (pre8: as a structure planned on the land as it was before generator 8 saw them)
+function nearStructure(world, name, x, z, dist, v4 = true, pre8 = false) {
   const T = TYPE_BY_NAME[name];
   const S = T.spacing * CS;
   const r0x = Math.floor((x - dist) / S), r1x = Math.floor((x + dist) / S);
   const r0z = Math.floor((z - dist) / S), r1z = Math.floor((z + dist) / S);
   for (let rx = r0x; rx <= r1x; rx++) for (let rz = r0z; rz <= r1z; rz++) {
-    const p = v4 ? regionPlan(world, TYPES[T.index], rx, rz) : oldPlan(world, TYPES[T.index], rx, rz);
+    const p = !v4 ? oldPlan(world, TYPES[T.index], rx, rz) : pre8 ? regionPlanOn(world, TYPES[T.index], rx, rz, true) : regionPlan(world, TYPES[T.index], rx, rz);
     if (p && Math.hypot(p.x - x, p.z - z) < dist) return true;
   }
   return false;
@@ -2301,7 +2378,8 @@ export function stampStructures(world, chunk) {
 
 // Footprints of structure parts near a chunk, so terrain generation can keep trees off them. A chunk
 // made by an older version asks what it asked then: the structures of the old rules.
-export function structurePartsNear(world, cx, cz, margin, g4 = true) {
+// (pre8: a chunk made before generator 8 sees the structures as they were planned then)
+export function structurePartsNear(world, cx, cz, margin, g4 = true, pre8 = false) {
   const box = { minX: cx * CS - margin, maxX: cx * CS + CS - 1 + margin, minZ: cz * CS - margin, maxZ: cz * CS + CS - 1 + margin };
   const out = [];
   for (const T of TYPES) {
@@ -2310,7 +2388,7 @@ export function structurePartsNear(world, cx, cz, margin, g4 = true) {
     const r0x = Math.floor((cx - rc) / T.spacing), r1x = Math.floor((cx + rc) / T.spacing);
     const r0z = Math.floor((cz - rc) / T.spacing), r1z = Math.floor((cz + rc) / T.spacing);
     for (let rx = r0x; rx <= r1x; rx++) for (let rz = r0z; rz <= r1z; rz++) {
-      const plan = g4 ? regionPlan(world, T, rx, rz) : oldPlan(world, T, rx, rz);
+      const plan = !g4 ? oldPlan(world, T, rx, rz) : pre8 && world.dim === 'overworld' && world.hasPre8 ? regionPlanOn(world, T, rx, rz, true) : regionPlan(world, T, rx, rz);
       if (!plan || !overlaps(plan, box)) continue;
       for (const p of plan.parts) if (!p.under && overlaps(p, box)) out.push(p);
     }

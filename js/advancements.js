@@ -93,6 +93,8 @@ export const ADV = [
   { key: 'sift_open', tab: 'adventure', title: 'An Echo of Somewhere Else', desc: "Open the frame at an Ancient City's heart with an echo shard.", icon: 'echo_shard', xp: 50 },
   { key: 'sift_in', tab: 'adventure', title: 'Otherworldly', desc: 'Step through into the Sift.', icon: 'sift_sculk', xp: 50 },
   { key: 'blub', tab: 'adventure', title: 'Squishy', desc: 'Meet a blub.', icon: 'sift_sprouts', xp: 10 },
+  { key: 'resonite', tab: 'adventure', title: 'It Hums', desc: 'Mine resonite, deep down in the Sift.', icon: 'resonite', xp: 50, has: ['resonite'] },
+  { key: 'monarch', tab: 'adventure', title: 'Long Live the Queen', desc: 'Defeat the Monarch of the Sift.', icon: 'resonite_block', xp: 300, hard: true },
   { key: 'sift_lands', tab: 'adventure', title: 'With the Tide', desc: "Visit every land of the Sift: Singer's Meadow, Lullaby Hills and Humbler Huskland.", icon: 'sift_leaves', xp: 75, all: SIFT_BIOMES, names: (b) => DIM_BIOME_NAMES[b] },
   // ---- farming and fishing
   { key: 'eat', tab: 'farming', title: 'Field and Stream', desc: 'Eat something.', icon: 'apple', xp: 5 },
@@ -152,6 +154,7 @@ export class Advancements {
     this.grant('adventure');
     if (MONSTERS.includes(info.t)) { this.grant('monster'); this.part('bestiary', info.t); }
     if (info.t === 'warden') { this.grant('monster'); this.grant('warden_kill'); }
+    if (info.t === 'monarch') { this.grant('monster'); this.grant('monarch'); }
     if (info.t === 'skeleton' && info.a >= 50) this.grant('sniper');
     if (info.t === 'wailer' && info.f) this.grant('fireball');
     if (info.t === 'void_dragon') this.grant('dragon');
@@ -176,7 +179,7 @@ export class Advancements {
   }
   traded() {
     this.grant('trade');
-    if (G.player.pos.y >= 119) this.grant('high_trade');
+    if (G.player.pos.y >= 119) this.grant('high_trade');   // (the top of the world as it was: kept, so it is not suddenly much harder)
   }
   ate(id) { this.grant('eat'); if (ITEMS[id]) this.part('diet', ITEMS[id].key); }
   // arriving in a dimension

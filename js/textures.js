@@ -1287,6 +1287,55 @@ Object.assign(PAINTERS, {
     const n = vnoise(p.r, 4);
     p.each((x, y) => { const c = jit(mix([40, 140, 220], [120, 220, 255], n(x, y)), 6, p.r); return [c[0], c[1], c[2], 200]; });
   },
+  // (1.13.2) the Deep Dark's lights and stone, and resonite
+  soul_lantern: (p) => p.each((x, y) => {
+    if (y < 2 || y > 13) return jit([52, 56, 62], 6, p.r);                  // (iron bands top and bottom)
+    if (x < 2 || x > 13) return jit([66, 70, 78], 6, p.r);
+    const d = Math.hypot(x - 7.5, y - 8);
+    return d < 3 ? jit([170, 250, 250], 10, p.r) : jit([60, 190, 210], 14, p.r);   // (the pale blue soul flame)
+  }),
+  soul_lantern_top: (p) => p.each((x, y) => (Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5)) < 2 ? [30, 32, 36] : jit([58, 62, 70], 6, p.r))),
+  candle: (p) => p.each((x, y) => jit(x % 5 === 0 ? [196, 190, 176] : [222, 216, 200], 6, p.r)),
+  candle_top: (p) => p.each((x, y) => (Math.abs(x - 7.5) < 1 && Math.abs(y - 7.5) < 1 ? [40, 34, 30] : jit([226, 220, 204], 6, p.r))),
+  candle_wick: (p) => p.each((x, y) => (y < 6 ? jit([255, 220, 120], 20, p.r) : jit([255, 170, 60], 20, p.r))),
+  sculk_catalyst_side: (p) => {
+    sculkTex(p, SCULK, SCULK_V, SCULK_S, 4);
+    for (let y = 0; y < 5; y++) for (let x = 0; x < 16; x++) p.set(x, y, jit((x + y) % 3 ? [206, 204, 184] : [176, 172, 152], 8, p.r));   // (a cap of bone)
+    for (let x = 3; x < 13; x += 3) p.set(x, 2, [60, 220, 220]);
+  },
+  sculk_catalyst_top: (p) => p.each((x, y) => {
+    const d = Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5));
+    return d < 2.5 ? jit([120, 250, 240], 16, p.r) : d < 4 ? jit([30, 120, 130], 8, p.r) : jit([210, 206, 186], 8, p.r);
+  }),
+  sculk_catalyst_bottom: (p) => sculkTex(p, SCULK, SCULK_V, SCULK_S, 2),
+  deepslate_bricks: (p) => p.each((x, y) => {
+    const row = y >> 2, lx = (x + (row & 1) * 4) & 7;
+    if ((y & 3) === 3 || lx === 7) return jit([34, 34, 40], 3, p.r);
+    return jit([74, 74, 82], 7, p.r);
+  }),
+  cracked_deepslate_bricks: (p) => {
+    PAINTERS.deepslate_bricks(p);
+    let x = 3, y = 1;
+    for (let k = 0; k < 14; k++) { p.set(x, y, [24, 24, 28]); x += p.r() < 0.5 ? 1 : 0; y += 1; if (x > 14) x = 14; }
+  },
+  deepslate_tiles: (p) => p.each((x, y) => ((x & 7) === 7 || (y & 7) === 7 ? jit([30, 30, 36], 3, p.r) : jit([62, 62, 70], 6, p.r))),
+  chiseled_deepslate: (p) => p.each((x, y) => {
+    const d = Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5));
+    return d > 6.5 || (d > 3.5 && d < 4.5) ? jit([38, 38, 44], 3, p.r) : jit([76, 76, 84], 6, p.r);
+  }),
+  resonite_ore: (p) => {
+    deepslate(p);
+    const vor = voronoi(p.r, 5);
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const c = vor(x, y); if (c.d1 < 1.6) p.set(x, y, c.d1 < 0.8 ? jit([200, 150, 255], 14, p.r) : jit([110, 70, 180], 10, p.r)); }
+  },
+  resonite_block: (p) => {
+    const n = vnoise(p.r, 4);
+    p.each((x, y) => {
+      if (x === 0 || y === 0) return jit([190, 150, 250], 8, p.r);
+      if (x === 15 || y === 15) return jit([70, 40, 120], 6, p.r);
+      return jit(mix([120, 80, 200], [170, 130, 240], n(x, y)), 6, p.r);
+    });
+  },
 });
 
 // ---------------------------------------------------------------- depth
@@ -1893,6 +1942,7 @@ const ITEM_ART = {
   flint_and_steel: ['flint_and_steel', { O: OUT, I: [176, 176, 176], F: [64, 64, 66] }],
   emerald: ['gem', pal3([60, 206, 96], [26, 140, 60], [180, 255, 200], { O: [10, 70, 30] })],
   echo_shard: ['gem', pal3([30, 110, 124], [14, 62, 74], [150, 240, 236], { O: [4, 24, 30] })],
+  resonite: ['gem', pal3([150, 110, 230], [96, 60, 170], [220, 196, 255], { O: [40, 20, 70] })],
   wheat_seeds: ['seeds', { O: [60, 90, 20], S: [110, 160, 50] }],
   wheat: ['wheat', { Y: [220, 190, 70], G: [160, 128, 40], S: [190, 168, 60] }],
   bread: ['bread', { O: [90, 50, 20], H: [200, 140, 60], L: [232, 182, 102], h: [150, 100, 40] }],
@@ -1981,6 +2031,7 @@ const TOOL_PAL = {
   golden: [[250, 218, 70], [210, 150, 30], [255, 250, 180]],
   diamond: [[74, 226, 212], [30, 160, 150], [200, 255, 250]],
   netherite: [[86, 78, 84], [52, 46, 52], [140, 128, 136]],
+  resonite: [[150, 110, 230], [96, 60, 170], [214, 190, 255]],
 };
 
 function isoIcon(top, left, right, half = false) {

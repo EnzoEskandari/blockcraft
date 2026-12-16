@@ -275,7 +275,7 @@ function fly(p, dt, input) {
   if (!grounded && lift < 1) { m.sink = Math.min(30, m.sink + 22 * (1 - lift) * dt); m.fp -= (1 - lift) * 0.7 * dt; } else m.sink = Math.max(0, m.sink - 30 * dt);
   vy -= m.sink;
   // the air thins out high up: above 200 it climbs less and less, and no higher than 256
-  if (vy > 0 && p.pos.y > 200) { vy *= clamp((256 - p.pos.y) / 56, 0, 1); if (p.pos.y > 240) p.hint('Too high: the air is too thin to climb'); }
+  if (vy > 0 && p.pos.y > 330) { vy *= clamp((386 - p.pos.y) / 56, 0, 1); if (p.pos.y > 370) p.hint('Too high: the air is too thin to climb'); }
   if (grounded && m.spd < S.lift) vy = -2;
   if (!grounded && lift < 0.3) p.hint('Stalling! Speed up');
   const before = vy;
@@ -314,7 +314,7 @@ function heliFly(p, dt, input) {
   const up = input.jump || heliTouch.up, down = (input.sneak && !grounded) || heliTouch.down;
   if (flies) {
     let want = up ? S.rise : down ? -S.rise : 0;
-    if (want > 0 && p.pos.y > 200) { want *= clamp((256 - p.pos.y) / 56, 0, 1); if (p.pos.y > 240) p.hint('Too high: the air is too thin to climb'); }
+    if (want > 0 && p.pos.y > 330) { want *= clamp((386 - p.pos.y) / 56, 0, 1); if (p.pos.y > 370) p.hint('Too high: the air is too thin to climb'); }
     p.vel.y += clamp(want - p.vel.y, -22 * dt, 18 * dt);
     if (grounded && want <= 0) p.vel.y = -2;   // (landed, it stays down, so Shift gets you out)
   } else p.vel.y = Math.max(p.vel.y - 32 * dt, -40);

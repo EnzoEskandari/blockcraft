@@ -4,7 +4,7 @@ import { cleanSign, signMesh, disposeSignMesh } from './signs.js';
 import { plateCmds, tickCmds, forgetCmd, allCmds, takeAllCmds } from './cmdblocks.js';
 import { buildTextures, buildIcons } from './textures.js';
 import { BLOCKS, ITEMS, B, ID, RENDER, SMELTING, fuelValue, maxStack, canHarvest } from './blocks.js';
-import { World, ckey, CH, GEN, BIOME_NAMES } from './world.js';
+import { World, ckey, CH, GEN, BIOME_NAMES, vId, CS } from './world.js';
 import { structuresNear } from './structures.js';
 import { deepDark, DARK_TOP, DARK_BOTTOM } from './caves.js';
 import { ench } from './enchant.js';
@@ -908,7 +908,7 @@ export const Game = {
     }
     if (c === 'tp' && num(args[0]) && num(args[1]) && args.length <= 3 && (args.length < 3 || num(args[2]))) {
       const n = args.map(Number);
-      if (n.length === 3) Game.teleport(n[0], Math.max(1, Math.min(250, n[1])), n[2]); else Game.teleport(n[0], null, n[1]);
+      if (n.length === 3) Game.teleport(n[0], Math.max(1, Math.min(CH + 80, n[1])), n[2]); else Game.teleport(n[0], null, n[1]);
       return say(`Teleported to ${n.map(Math.floor).join(', ')}.`);
     }
     if (c === 'tpbiome' || c === 'biome') { tpBiome(args.join(' '), say); return; }
@@ -1898,7 +1898,7 @@ function unpackChunkEdits(text, m) {
     const p = body.indexOf('+'), gap = parseInt(p < 0 ? body : body.slice(0, p), 36), n = p < 0 ? 1 : parseInt(body.slice(p + 1), 36);
     if (!(gap >= 0) || !(n >= 1) || !(v >= 0)) return;
     const start = end + gap;
-    for (let i = 0; i < n && start + i < 65536; i++) m.set(start + i, v);
+    for (let i = 0; i < n && start + i < CS * CS * CH; i++) m.set(start + i, v);
     end = start + n;
   }
 }
@@ -2119,7 +2119,7 @@ function startWorld(meta, data, opts = {}) {
   if (data) {
     unpackEdits(w, data.edits);
     // (frosted ice that never got to melt, because the game was closed, is water again)
-    for (const [k, m] of w.edits) for (const [i, v] of m) if ((v & 255) === B.frosted_ice) { m.set(i, B.water); w.packed.delete(k); }
+    for (const [k, m] of w.edits) for (const [i, v] of m) if (vId(v) === B.frosted_ice) { m.set(i, B.water); w.packed.delete(k); }
     for (const c of data.containers || []) {
       const [x, y, z] = c.k.split(',').map(Number);
       const n = c.type === 'chest' ? 27 : 3;

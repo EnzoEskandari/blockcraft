@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { G, isTouchDevice } from './game.js';
 import { R } from './render.js';
 import { BLOCKS, RENDER } from './blocks.js';
-import { BIOME, FROZEN } from './constants.js';
+import { BIOME, FROZEN, CH } from './constants.js';
 import { mulberry32 } from './noise.js';
 import { sfx, rainSound } from './audio.js';
 
@@ -231,13 +231,13 @@ function buildRain() {
 function hideRain() { if (S.mesh) S.mesh.visible = false; }
 
 // The highest thing in a column that rain cannot fall through (0 where the land is not there yet)
-const STOPS = new Uint8Array(256);
+const STOPS = new Uint8Array(BLOCKS.length);
 for (const b of BLOCKS) if (b && b.id && (b.solid || [RENDER.LIQUID, RENDER.CUBE, RENDER.SLAB].includes(b.render))) STOPS[b.id] = 1;
 function topOf(x, z) {
   const ch = G.world.getChunk(x >> 4, z >> 4);
   if (!ch) return 0;
   const col = ((z & 15) << 4) | (x & 15), blocks = ch.blocks;
-  for (let y = Math.min(127, ch.maxY); y > 0; y--) if (STOPS[blocks[(y << 8) | col]]) return y;
+  for (let y = Math.min(CH - 1, ch.maxY); y > 0; y--) if (STOPS[blocks[(y << 8) | col]]) return y;
   return 0;
 }
 

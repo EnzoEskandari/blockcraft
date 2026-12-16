@@ -2,7 +2,8 @@
 // (strongholds, the End's obsidian pillars and exit portal).
 import { B, BLOCKS } from './blocks.js';
 import { fbm2, hash3, mulberry32 } from './noise.js';
-import { CS, CH } from './constants.js';
+import { CS, CH, OLD_CH } from './constants.js';
+const NH = OLD_CH;   // (the Nether is made 128 high, as it always was; above its roof is open air)
 
 // (1.12.10: the Sift, reached from the heart of an Ancient City: sift.js)
 export const DIMS = ['overworld', 'nether', 'end', 'sift'];
@@ -71,11 +72,11 @@ export function generateNether(world, chunk) {
     const x = x0 + lx, z = z0 + lz;
     const biome = netherBiome(world, x, z);
     chunk.biomes[lz * CS + lx] = biome;
-    for (let y = 0; y < CH; y++) {
+    for (let y = 0; y < NH; y++) {
       let id;
-      if (y === 0 || y === CH - 1) id = B.bedrock;
+      if (y === 0 || y === NH - 1) id = B.bedrock;
       else if (y < 4 && hash3(seed, x, y, z) < (4 - y) * 0.25) id = B.bedrock;
-      else if (y > CH - 5 && hash3(seed, x, y, z) < (y - (CH - 5)) * 0.25) id = B.bedrock;
+      else if (y > NH - 5 && hash3(seed, x, y, z) < (y - (NH - 5)) * 0.25) id = B.bedrock;
       else if (dens(lx, y, lz) > 0) {
         id = B.netherrack;
         if (biome === NB.BASALT) id = world.nNS.noise3(x * 0.08, y * 0.08, z * 0.08) > 0.1 ? B.basalt : B.blackstone;
@@ -93,7 +94,7 @@ export function generateNether(world, chunk) {
   for (let lz = 0; lz < CS; lz++) for (let lx = 0; lx < CS; lx++) {
     const biome = chunk.biomes[lz * CS + lx];
     const inner = lx > 2 && lx < 13 && lz > 2 && lz < 13;
-    for (let y = NETHER_LAVA; y < CH - 6; y++) {
+    for (let y = NETHER_LAVA; y < NH - 6; y++) {
       const i = at(lx, y, lz), up = at(lx, y + 1, lz);
       const id = blocks[i];
       // (in the quartz gardens, crystals hang from the roofs as well)
@@ -143,7 +144,7 @@ export function generateNether(world, chunk) {
     for (let k = 0; k < n; k++) {
       let x = rng() * 16 | 0, y = ymin + (rng() * (ymax - ymin) | 0), z = rng() * 16 | 0;
       for (let s = 0; s < size; s++) {
-        if (x >= 0 && x < 16 && z >= 0 && z < 16 && y > 0 && y < CH - 1) {
+        if (x >= 0 && x < 16 && z >= 0 && z < 16 && y > 0 && y < NH - 1) {
           const i = at(x, y, z);
           if (into.includes(blocks[i])) blocks[i] = id;
         }
@@ -164,7 +165,7 @@ export function generateNether(world, chunk) {
   // Glowstone hangs from the ceilings
   for (let k = 0; k < (mid === NB.QUARTZ || mid === NB.FUNGAL ? 4 : 2); k++) {
     const lx = 2 + (rng() * 12 | 0), lz = 2 + (rng() * 12 | 0);
-    for (let y = CH - 8; y > 50; y--) {
+    for (let y = NH - 8; y > 50; y--) {
       if (blocks[at(lx, y, lz)] === 0 && (blocks[at(lx, y + 1, lz)] === B.netherrack || (mid === NB.OBSIDIAN && blocks[at(lx, y + 1, lz)] === B.blackstone))) {
         let x = lx, yy = y, z = lz;
         for (let s = 0; s < 22; s++) {
@@ -192,7 +193,7 @@ export function placeDebris(world, chunk) {
     const n = 1 + (rng() * most | 0);
     for (let k = 0; k < n; k++) {
       // (kept a block in from the chunk's edge, where every neighbour is known)
-      if (x >= 1 && x <= 14 && z >= 1 && z <= 14 && y > 1 && y < CH - 2 && blocks[at(x, y, z)] === B.netherrack && buried(x, y, z)) blocks[at(x, y, z)] = B.ancient_debris;
+      if (x >= 1 && x <= 14 && z >= 1 && z <= 14 && y > 1 && y < NH - 2 && blocks[at(x, y, z)] === B.netherrack && buried(x, y, z)) blocks[at(x, y, z)] = B.ancient_debris;
       const d = rng() * 6 | 0;
       if (d === 0) x++; else if (d === 1) x--; else if (d === 2) z++; else if (d === 3) z--; else if (d === 4) y++; else y--;
     }
@@ -203,7 +204,7 @@ export function placeDebris(world, chunk) {
 
 // ---- what stands in the new lands (each keeps inside its own chunk)
 const cell = (x, y, z) => (y << 8) | (z << 4) | x;
-const fits = (x, y, z) => x >= 0 && x < 16 && z >= 0 && z < 16 && y > 1 && y < CH - 2;
+const fits = (x, y, z) => x >= 0 && x < 16 && z >= 0 && z < 16 && y > 1 && y < NH - 2;
 // A spire of obsidian: thick at the foot, a single block at the tip, with tears of light in it
 function spire(blocks, lx, y, lz, rng) {
   const h = 4 + (rng() * 11 | 0);
@@ -254,7 +255,7 @@ function crystal(blocks, lx, y, lz, rng, dir) {
 
 function hugeFungus(blocks, lx, y, lz, crimson, rng) {
   const h = 5 + (rng() * 5 | 0);
-  if (y + h + 3 >= CH - 2) return;
+  if (y + h + 3 >= NH - 2) return;
   const stem = crimson ? B.crimson_stem : B.warped_stem, cap = crimson ? B.nether_wart_block : B.warped_wart_block;
   const at = (x, yy, z) => (yy << 8) | (z << 4) | x;
   for (let dy = -2; dy <= 1; dy++) {

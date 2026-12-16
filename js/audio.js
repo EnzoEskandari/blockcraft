@@ -314,6 +314,10 @@ const MOB = {
   dragon: (d, t) => { noise(d, t, 1.8, 'lowpass', 600, 1, 0.8, 90); tone(d, t, 1.6, 'sawtooth', 70, 45, 0.5, 400); },
   // (1.12.10) the Warden's deep, wet growl, and a blub's squeak
   warden: (d, t) => { voice(d, t, { dur: 1.1, vol: 0.55, pitch: [[0, 58], [0.4, 70], [1, 44]], rough: [22, 0.9], breath: 0.45, formants: [[260, 3, 1], [620, 4, 0.5], [1500, 6, 0.12]], attack: 0.1, release: 0.4 }); noise(d, t, 0.9, 'lowpass', 300, 1, 0.4, 90); },
+  // (1.13.2) the Sift's monsters: a Stalker's clicking hiss, a Hurler's wet gurgle, and the Monarch's ringing cry
+  stalker: (d, t) => { for (let i = 0; i < 4; i++) noise(d, t + i * 0.05, 0.04, 'bandpass', 2600, 6, 0.35); noise(d, t + 0.2, 0.4, 'highpass', 3000, 1, 0.25, 6000); },
+  hurler: (d, t) => { voice(d, t, { dur: 0.6, vol: 0.4, pitch: [[0, 140], [0.5, 110], [1, 90]], rough: [28, 0.9], breath: 0.4, formants: [[500, 3, 1], [1100, 4, 0.4]], attack: 0.05, release: 0.2 }); noise(d, t + 0.1, 0.3, 'lowpass', 600, 2, 0.3, 200); },
+  monarch: (d, t) => { voice(d, t, { dur: 1.6, vol: 0.5, wave: 'triangle', pitch: [[0, 300], [0.3, 520], [1, 240]], vib: [7, 30], formants: [[900, 3, 1], [2200, 5, 0.5]], attack: 0.1, release: 0.6 }); noise(d, t, 1.4, 'bandpass', 1200, 2, 0.2, 400); },
   blub: (d, t) => { voice(d, t, { dur: 0.16, vol: 0.28, wave: 'triangle', pitch: [[0, 900], [0.5, 1500], [1, 1100]], formants: [[1400, 3, 1], [2800, 5, 0.4]], attack: 0.01, release: 0.06 }); tone(d, t + 0.05, 0.06, 'sine', 600, 300, 0.1); },
 };
 

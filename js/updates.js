@@ -148,6 +148,24 @@ const SIFT_HILLS = {
 export const UPDATES = [
   {
     // a small update: it keeps the Sift picture
+    version: '1.13.2', name: 'Higher, Deeper, Wider', date: '2026-12-15',
+    splashes: ['Build to 320!', 'Real mountains!', 'Oceans!', 'Soul lanterns!', 'Resonite!', 'The Monarch!', 'Stalkers!', 'It hums!', 'Shh!', 'Sculk spreads!', 'Way bigger!'],
+    scene: SIFT_HILLS,
+    notes: [
+      'The world is as tall as Minecraft\'s: you can build all the way up to height 320 (it stopped at 127 before).',
+      'New land has real oceans between the continents, about half the world, where before it was nearly all land.',
+      'Mountains in new land climb past 240 with sharp, snowy peaks, rocky cliffs and forest on their lower slopes. Before, every mountain was cut off flat at 114.',
+      'Like every update, this leaves the land you have explored as it was: the oceans and mountains are in land nobody has been to yet.',
+      'The Deep Dark: soul lanterns and candles light the new Ancient Cities, which are now built of deepslate bricks and tiles. Sculk catalysts lie in the Deep Dark\'s floors: when something dies near one, sculk spreads over the ground where it fell.',
+      'New blocks: Soul Lantern, Candle, Sculk Catalyst, Deepslate Bricks, Cracked Deepslate Bricks, Deepslate Tiles and Chiseled Deepslate.',
+      'Resonite, the treasure of the Sift: dig deep under its land to find the ore (it needs a diamond pickaxe). Resonite tools and armour are as strong as netherite and are made at a crafting table. Resonite boots make no sound the sculk can hear, and a resonite helmet keeps the Darkness out.',
+      'In the Sift\'s dim Endure Tide, Stalkers and Hurlers come out: Stalkers hunt in packs and leap at you, Hurlers throw flasks of ichor. When the tide turns they slink away.',
+      'The Monarch, the Sift\'s queen of the sculk, waits in hollows ringed with arches of bone. It circles, dives at you, beats down rings of sound from above and calls Stalkers to it. Beat it for a hoard of resonite.',
+      'Blocks can now be numbered past 255, so there is room for many more new blocks in future updates. Saves are converted when they load, and nothing in them is lost.',
+    ],
+  },
+  {
+    // a small update: it keeps the Sift picture
     version: '1.13.1', name: 'Great Cities', date: '2026-12-13',
     splashes: ['Shh!', 'Sneak!', 'It can hear you!', 'Sculk!', 'Echo shards!', 'The Warden!', 'Blub!', 'Squishy!', 'The tide is turning!', 'Otherworldly!', 'Ichor!', 'Way bigger!', 'A city in the dark!'],
     scene: SIFT_HILLS,

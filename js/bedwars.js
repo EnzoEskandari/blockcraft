@@ -18,7 +18,7 @@
 import { G } from './game.js';
 import { B, ID, BLOCKS, ITEMS } from './blocks.js';
 import { sfx } from './audio.js';
-import { ckey } from './world.js';
+import { ckey, vId, vMeta, packV } from './world.js';
 import { PROFESSIONS } from './villagers.js';
 import { iconURL } from './textures.js';
 
@@ -67,7 +67,7 @@ let MAP = null;
 export function mapBlocks() {
   if (MAP) return MAP;
   MAP = new Map();
-  const put = (x, y, z, id, meta = 0) => MAP.set(`${x},${y},${z}`, id | (meta << 8));
+  const put = (x, y, z, id, meta = 0) => MAP.set(`${x},${y},${z}`, packV(id, meta));
   const rock = (x, z, k) => (k === 1 ? B.dirt : ((x * 7 + z * 13 + k * 5) & 7) === 0 ? B.cobblestone : B.stone);
   // a floating island: the top, and under it each layer a step smaller, down to a point
   const island = (cx, cz, r, depth, top) => {
@@ -122,7 +122,7 @@ const inBase = (pos, t) => { const [cx, cz] = TEAMS[t].at; return Math.hypot(pos
 // The islands put in place for a new world (before any land is made), or put back for a new round: every block in the
 // arena that differs from the islands goes back to what it was (blocks people placed go, broken ones come back)
 function setter(w) {
-  return (x, y, z, v) => { if (w.chunks.get(ckey(x >> 4, z >> 4))) w.setBlock(x, y, z, v & 255, v >> 8); else w.setBlockAnywhere(x, y, z, v & 255, v >> 8); };
+  return (x, y, z, v) => { if (w.chunks.get(ckey(x >> 4, z >> 4))) w.setBlock(x, y, z, vId(v), vMeta(v)); else w.setBlockAnywhere(x, y, z, vId(v), vMeta(v)); };
 }
 export function buildMap(w, fresh) {
   const M = mapBlocks(), set = setter(w);
@@ -138,7 +138,7 @@ export function buildMap(w, fresh) {
         if (v !== want) set(x, y, z, want);
       }
     }
-    for (const [k, v] of M) { const [x, y, z] = k.split(',').map(Number); if (w.getBlock(x, y, z) !== (v & 255) && w.chunks.get(ckey(x >> 4, z >> 4))) set(x, y, z, v); }
+    for (const [k, v] of M) { const [x, y, z] = k.split(',').map(Number); if (w.getBlock(x, y, z) !== vId(v) && w.chunks.get(ckey(x >> 4, z >> 4))) set(x, y, z, v); }
   } finally { if (net) net.applying = was; }
 }
 // Every bed goes at once (30 minutes in): each player takes them out of their own copy

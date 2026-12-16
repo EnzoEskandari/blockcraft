@@ -1,6 +1,7 @@
 // Riding: horses and donkeys (tamed by sitting on them until they stop throwing you, then saddled),
 // striders (saddled; they walk on lava) and boats. Whoever rides moves as a player does and the mount is
 // carried along under them; an animal that cannot be steered yet carries its rider where it likes.
+import { CH } from './constants.js';
 import { G } from './game.js';
 import { B, ID, ITEMS } from './blocks.js';
 import { moveBox, boxBlocked } from './physics.js';
@@ -490,7 +491,7 @@ Entities.prototype.tickHerds = function () {
   let made = 0;
   for (let i = 0; i < n; i++) {
     const hx = x + Math.floor(rand() * 7) - 3, hz = z + Math.floor(rand() * 7) - 3;
-    let y = Math.min(126, ch.maxY + 1);
+    let y = Math.min(CH - 2, ch.maxY + 1);
     while (y > 1 && !w.isSolid(hx, y - 1, hz)) y--;
     const top = w.getBlock(hx, y - 1, hz);
     if ((top !== B.grass && top !== B.podzol) || w.getLight(hx, y, hz)[0] < 15 || boxBlocked(w, hx + 0.5, y, hz + 0.5, 0.6, 1.6)) continue;

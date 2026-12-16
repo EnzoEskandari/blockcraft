@@ -11,6 +11,7 @@
 // What each block runs is kept in the world's flags (saved with the world) under "x,y,z". In multiplayer it
 // all happens where the world lives (the host): a guest's changes, clicks and plates are sent there, and what a
 // command does to a guest is sent back to them.
+import { CH } from './constants.js';
 import { G } from './game.js';
 import { B, BLOCKS, ITEMS, ID } from './blocks.js';
 import { sfx } from './audio.js';
@@ -186,7 +187,7 @@ export function applyToMe(m) {
   const p = G.player;
   if (!p || p.dead || !m) return;
   if (m.a === 'say') { G.ui.toast(String(m.t || '').slice(0, 200), 6); sfx('click', null, { vol: 0.5, pitch: 1.4 }); return; }
-  if (m.a === 'tp' && [m.x, m.y, m.z].every(Number.isFinite)) { G.game.teleport(m.x, clamp(m.y, 1, 250), m.z); sfx('pop', null, { vol: 0.6, pitch: 0.6 }); return; }
+  if (m.a === 'tp' && [m.x, m.y, m.z].every(Number.isFinite)) { G.game.teleport(m.x, clamp(m.y, 1, CH + 80), m.z); sfx('pop', null, { vol: 0.6, pitch: 0.6 }); return; }
   if (m.a === 'give' && ITEMS[m.id] && !ITEMS[m.id].hidden) {
     const left = p.inv.add(m.id | 0, clamp(m.n | 0, 1, 64 * 36));
     if (left > 0) G.entities.dropItem(m.id | 0, left, p.pos.x, p.pos.y + 1, p.pos.z, 0, 2, 0);
@@ -296,7 +297,7 @@ export function runCommand(x, y, z, text) {
       if (!at) return 'Like setblock ~ ~2 ~ stone';
       if (id == null) return `There is no block called "${args.slice(3).join(' ')}"`;
       const [X, Y, Z] = at.map(Math.floor);
-      if (Y < 1 || Y > 127) return 'That is out of the world';
+      if (Y < 1 || Y > CH - 1) return 'That is out of the world';
       if (!w.getChunk(X >> 4, Z >> 4)) return 'That place is not loaded';
       w.setBlock(X, Y, Z, id);
       return `Put ${id ? BLOCKS[id].name : 'air'} at ${X} ${Y} ${Z}`;
@@ -306,7 +307,7 @@ export function runCommand(x, y, z, text) {
       if (!a || !b) return 'Like fill ~-2 ~-1 ~-2 ~2 ~-1 ~2 glass (two corners, then the block)';
       if (id == null) return `There is no block called "${args.slice(6).join(' ')}"`;
       const [x0, x1] = [Math.floor(Math.min(a[0], b[0])), Math.floor(Math.max(a[0], b[0]))];
-      const [y0, y1] = [Math.max(1, Math.floor(Math.min(a[1], b[1]))), Math.min(127, Math.floor(Math.max(a[1], b[1])))];
+      const [y0, y1] = [Math.max(1, Math.floor(Math.min(a[1], b[1]))), Math.min(CH - 1, Math.floor(Math.max(a[1], b[1])))];
       const [z0, z1] = [Math.floor(Math.min(a[2], b[2])), Math.floor(Math.max(a[2], b[2]))];
       const n = (x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1);
       if (!(n > 0)) return 'That box is out of the world';

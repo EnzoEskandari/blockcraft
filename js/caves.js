@@ -7,7 +7,7 @@
 // the way Minecraft 1.18 spreads them, with its heights squeezed into this world's (0 to 127, sea at 62).
 import { mulberry32, hash3, Simplex } from './noise.js';
 import { B } from './blocks.js';
-import { CS, CH, SEA, BIOME } from './constants.js';
+import { CS, CH, OLD_CH, SEA, BIOME } from './constants.js';
 
 const RANGE = 8;          // tunnels from up to 8 chunks away reach into a chunk
 const LAVA_BELOW = 9;     // carved space this deep fills with lava
@@ -82,7 +82,7 @@ function carve(ctx, px, py, pz, rh, rv) {
   const { blocks, x0, z0 } = ctx;
   const xa = Math.max(0, Math.floor(px - rh) - x0 - 1), xb = Math.min(CS, Math.floor(px + rh) - x0 + 1);
   const za = Math.max(0, Math.floor(pz - rh) - z0 - 1), zb = Math.min(CS, Math.floor(pz + rh) - z0 + 1);
-  const ya = Math.max(1, Math.floor(py - rv) - 1), yb = Math.min(CH - 2, Math.floor(py + rv) + 1);
+  const ya = Math.max(1, Math.floor(py - rv) - 1), yb = Math.min(OLD_CH - 2, Math.floor(py + rv) + 1);
   if (xa >= xb || za >= zb || ya >= yb) return;
   // never next to water: seas, rivers and lakes keep their beds
   for (let x = xa; x < xb; x++) for (let z = za; z < zb; z++) for (let y = ya - 1; y <= yb + 1; y++) {
@@ -114,7 +114,7 @@ function carve(ctx, px, py, pz, rh, rv) {
 // ---------------------------------------------------------------- deepslate and ores
 // Minecraft heights (-64 to 320, sea 63) squeezed into this world's: the 127 blocks below the sea into 62,
 // the 257 above into 65
-const toY = (y) => (y <= 63 ? (y + 64) * SEA / 127 : SEA + (y - 63) * (CH - 1 - SEA) / 257);
+const toY = (y) => (y <= 63 ? (y + 64) * SEA / 127 : SEA + (y - 63) * (OLD_CH - 1 - SEA) / 257);
 const clampMC = (y) => Math.max(-64, Math.min(320, y));
 
 // Stone below y 31 is deepslate, mixing over the four blocks above
@@ -220,7 +220,7 @@ function vein(rng, blocks, x0, z0, seed, fi, x, y, z, size, ore, deep, airSkip) 
     for (let wx = wxa; wx <= wxb; wx++) {
       const lx = wx - x0;
       const dx = (wx + 0.5 - bx) / r;
-      for (let wy = Math.max(1, Math.floor(by - r)); wy <= Math.min(CH - 2, Math.floor(by + r)); wy++) {
+      for (let wy = Math.max(1, Math.floor(by - r)); wy <= Math.min(OLD_CH - 2, Math.floor(by + r)); wy++) {
         const dy = (wy + 0.5 - by) / r;
         for (let wz = wza; wz <= wzb; wz++) {
           const lz = wz - z0;
@@ -272,7 +272,8 @@ export const inDeepDark = (world, x, y, z) => y >= DARK_BOTTOM - 2 && y <= (worl
 
 const SCULKABLE = new Set([B.stone, B.deepslate, B.tuff, B.granite, B.diorite, B.andesite, B.cobbled_deepslate, B.gravel, B.dirt]);
 // (rich: generator 7's Deep Dark, carpeted much more thickly and up to the roofs of its great caverns)
-export function sculkPass(world, chunk, rich = false) {
+// (catalysts: generator 8's Deep Dark has sculk catalysts set in its floors here and there)
+export function sculkPass(world, chunk, rich = false, catalysts = false) {
   const blocks = chunk.blocks, x0 = chunk.cx * CS, z0 = chunk.cz * CS, seed = world.seed;
   const top = rich ? DARK_TOP2 : DARK_TOP, pFloor = rich ? 0.97 : 0.92, pWall = rich ? 0.72 : 0.5, pSensor = rich ? 0.02 : 0.016, pShriek = rich ? 0.028 : 0.024;
   for (let lz = 0; lz < CS; lz++) for (let lx = 0; lx < CS; lx++) {
@@ -287,7 +288,7 @@ export function sculkPass(world, chunk, rich = false) {
       if (up === 0) {
         // a floor: mostly sculk, and now and then a sensor or a shrieker growing out of it
         if (r >= pFloor * f) continue;
-        blocks[i] = B.sculk;
+        blocks[i] = catalysts && hash3(seed ^ 0xca7a, x, y, z) < 0.0035 * f ? B.sculk_catalyst : B.sculk;
         if (blocks[i + 512] !== 0) continue;
         const r2 = hash3(seed ^ 0x5e45, x, y, z);
         if (r2 < pSensor * f) blocks[i + 256] = B.sculk_sensor;

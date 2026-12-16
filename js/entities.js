@@ -307,7 +307,7 @@ function humanoid(limb, skin, shirt, pants, headPaint, extra = {}) {
 
 const modelCache = new Map();
 // Armour worn over a player model: [helmet, chestplate, leggings, boots] item ids (0 for none)
-const ARMOR_COLORS = { leather: [150, 94, 58], chainmail: [134, 136, 142], iron: [214, 214, 218], golden: [238, 202, 64], diamond: [92, 220, 212], netherite: [72, 64, 70] };
+const ARMOR_COLORS = { leather: [150, 94, 58], chainmail: [134, 136, 142], iron: [214, 214, 218], golden: [238, 202, 64], diamond: [92, 220, 212], netherite: [72, 64, 70], resonite: [140, 100, 220] };
 function armorParts(ids) {
   const out = [];
   ids.forEach((id, slot) => {
@@ -918,6 +918,7 @@ class Mob {
       if (n > 0) dropItem(ID[d.key], n, this.pos.x, this.pos.y + 0.5, this.pos.z);
     }
     if (by) G.entities.awardKill(by, this, mobXp(this), fx);
+    if (G.onMobDied) G.onMobDied(this, mobXp(this));   // (a sculk catalyst nearby feeds on it: deepdark.js)
     if (this.type === 'sheep') dropItem(55 + this.variant, 1, this.pos.x, this.pos.y + 0.5, this.pos.z);
     // (an animal on a lead lets it fall)
     if (this.gear && this.gear.lead != null) { this.gear.lead = null; this.vDirty = true; dropItem(ID.lead, 1, this.pos.x, this.pos.y + 0.8, this.pos.z); }
@@ -2099,7 +2100,7 @@ class Thrown {
       if (!(G.net && G.net.role === 'client') && rand() < 0.05) G.entities.spawnMob('shademite', this.pos.x, this.pos.y + 0.1, this.pos.z);
       if (!p.dead) {
         p.pos.x = this.pos.x; p.pos.y = this.pos.y + 0.05; p.pos.z = this.pos.z;
-        while (boxBlocked(G.world, p.pos.x, p.pos.y, p.pos.z, p.hw, p.h) && p.pos.y < 126) p.pos.y += 0.5;
+        while (boxBlocked(G.world, p.pos.x, p.pos.y, p.pos.z, p.hw, p.h) && p.pos.y < CH - 2) p.pos.y += 0.5;
         p.vel.x = p.vel.y = p.vel.z = 0;
         p.fallDist = 0;
         p.hurt(5, null, null, 'pearl');

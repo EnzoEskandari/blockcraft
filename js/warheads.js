@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import { G } from './game.js';
 import { B, BLOCKS } from './blocks.js';
 import { CH } from './constants.js';
-import { ckey } from './world.js';
+import { ckey, vId, vMeta, packV } from './world.js';
 import { hash3 } from './noise.js';
 import { R } from './render.js';
 import { sfx } from './audio.js';
@@ -115,12 +115,12 @@ export function crater(x, y, z, r, seed, fire) {
     const e = w.edits.get(k);
     if (e) for (const [i, v] of e) {
       const X = cx * 16 + (i & 15), Y = i >> 8, Z = cz * 16 + ((i >> 4) & 15);
-      if (KEEP(v & 255) || !inBowl(K, X, Y, Z)) continue;
+      if (KEEP(vId(v)) || !inBowl(K, X, Y, Z)) continue;
       e.set(i, 0);
       w.packed.delete(k);
       const key = `${X},${Y},${Z}`;
       w.signs.delete(key); w.containers.delete(key);
-      if ((v & 255) === B.command_block) forgetCmd(X, Y, Z);
+      if (vId(v) === B.command_block) forgetCmd(X, Y, Z);
     }
   }
   if (left.length) {

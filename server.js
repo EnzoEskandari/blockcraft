@@ -412,7 +412,7 @@ async function flushRecord(world, account) {
 const rooms = new Map();   // world id -> { host, peers: Map(id -> ws), next }
 const send = (ws, msg) => { if (ws && ws.readyState === 1) ws.send(typeof msg === 'string' ? msg : JSON.stringify(msg)); };
 
-const MIN_PAGE = 19;   // the oldest page that may join (see `caps`): an older one would not know the Deep Dark and the Sift (19), Bed Wars' shops and upgrades (18), Bed Wars (17), helicopters (16), would carve craters in land it has not loaded differently (15), would not read changed blocks saved as runs (14), Keep Inventory (13), a rewind gives back their things (12), warheads' craters, /tick or rewinding (11), missile silos (10), missile turrets (9), planes (8), pandas (7), sports cars (6) or cars (5) or would empty any bundle it handled (4)
+const MIN_PAGE = 20;   // the oldest page that may join (see `caps`): an older one would not know two-byte blocks or a world 320 high (20), the Deep Dark and the Sift (19), Bed Wars' shops and upgrades (18), Bed Wars (17), helicopters (16), would carve craters in land it has not loaded differently (15), would not read changed blocks saved as runs (14), Keep Inventory (13), a rewind gives back their things (12), warheads' craters, /tick or rewinding (11), missile silos (10), missile turrets (9), planes (8), pandas (7), sports cars (6) or cars (5) or would empty any bundle it handled (4)
 // Someone opening an online world: they run it if nobody is in that dimension yet, otherwise they join whoever does
 async function enterWorld(ws, m) {
   if (!store || stopping) { send(ws, { t: 'error', msg: stopping ? 'Blockcraft is updating. Reconnecting…' : notReady(), retry: true }); return; }
@@ -642,7 +642,7 @@ async function command(ws, text) {
     if (!ws.room) return 'Join a world first.';
     const n = [name, ...rest].map(Number);
     if (n.some((v) => Math.abs(v) > 3e6)) return 'That is too far away.';
-    if (n.length === 3) { send(ws, { t: 'admin', a: 'goto', x: Math.floor(n[0]), y: Math.max(1, Math.min(250, n[1])), z: Math.floor(n[2]) }); return `Teleported to ${n.map(Math.floor).join(', ')}.`; }
+    if (n.length === 3) { send(ws, { t: 'admin', a: 'goto', x: Math.floor(n[0]), y: Math.max(1, Math.min(400, n[1])), z: Math.floor(n[2]) }); return `Teleported to ${n.map(Math.floor).join(', ')}.`; }
     send(ws, { t: 'admin', a: 'goto', x: Math.floor(n[0]), z: Math.floor(n[1]), top: 1 });
     return `Teleported to ${Math.floor(n[0])}, ${Math.floor(n[1])}.`;
   }

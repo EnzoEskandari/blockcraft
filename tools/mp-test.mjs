@@ -103,6 +103,9 @@ async function main() {
     check('a block the host places reaches the guest', await guest.run(`return await until(() => G.world.getBlock(${spot}) === B.gold_block, 30000);`));
     await guest.run(`G.world.setBlock(${spot[0]}, ${spot[1] + 1}, ${spot[2]}, B.diamond_block); return true;`);
     check('a block the guest places reaches the host', await host.run(`return await until(() => G.world.getBlock(${spot[0]}, ${spot[1] + 1}, ${spot[2]}) === B.diamond_block, 30000);`));
+    // (1.13.2) blocks have two bytes and the world is 320 high: a new kind of block, high up, reaches the guest
+    await host.run(`G.world.setBlock(${spot[0]}, 300, ${spot[2]}, B.soul_lantern); G.world.setBlock(${spot[0]}, 299, ${spot[2]}, B.resonite_block); return true;`);
+    check('a soul lantern placed at height 300 reaches the guest', await guest.run(`return await until(() => G.world.getBlock(${spot[0]}, 300, ${spot[2]}) === B.soul_lantern && G.world.getBlock(${spot[0]}, 299, ${spot[2]}) === B.resonite_block, 30000);`));
     // chat
     await guest.run(`G.net.say('hello from the guest'); return true;`);
     check('chat reaches the host', await host.run(`return await until(() => document.getElementById('chat-log').textContent.includes('hello from the guest'), 20000);`));

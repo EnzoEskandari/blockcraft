@@ -1,5 +1,6 @@
 // Block, item, recipe and smelting definitions.
-// Block ids fit in a byte (they are stored in chunk arrays); plain items start at 256.
+// Block ids under 256 are the first blocks; plain items are numbered from 256; blocks added from 1.13.2 on
+// (chunks keep two bytes a block since then) are numbered from 1024.
 
 export const RENDER = { CUBE: 0, CROSS: 1, TORCH: 2, LIQUID: 3, BED: 4, DOOR: 5, FENCE: 6, PORTAL: 7, END_PORTAL: 8, SLAB: 9, TRAPDOOR: 10, SIGN: 11, MODEL: 12 };
 
@@ -382,6 +383,19 @@ block(252, 'sift_sculk', 'Sift Sculk', { tex: { top: 'sift_sculk_top', bottom: '
 block(253, 'sift_leaves', 'Sift Canopy', { opaque: false, cutout: true, hardness: 0.2, sound: 'grass', atten: 1, tool: 'hoe', light: 5 });
 block(254, 'sift_sprouts', 'Sift Sprouts', { ...plant, replaceable: true, drops: none, support: () => [B.sift_sculk, B.sculk] });
 block(255, 'ichor', 'Ichor', { render: RENDER.LIQUID, solid: false, opaque: false, translucent: true, atten: 1, light: 10, hardness: -1, noItem: true, replaceable: true });
+// (1.13.2) Blocks have two bytes now, so there is room again. The Deep Dark's lights, the sculk catalyst that
+// spreads sculk where things die, the Ancient Cities' own stone, and resonite, the treasure of the Sift.
+block(1024, 'soul_lantern', 'Soul Lantern', { render: RENDER.MODEL, tex: { top: 'soul_lantern_top', bottom: 'soul_lantern_top', side: 'soul_lantern' }, opaque: false, solid: false, atten: 0, light: 10,
+  hardness: 3.5, tool: 'pickaxe', level: 0, sound: 'metal', height: 0.56, boxes: [[5, 0, 5, 11, 7, 11], [6, 7, 6, 10, 9, 10]], art: null });
+block(1025, 'candle', 'Candle', { render: RENDER.MODEL, tex: { top: 'candle_top', bottom: 'candle', side: 'candle' }, opaque: false, solid: false, atten: 0, light: 6,
+  hardness: 0.1, sound: 'wool', boxes: [[7, 0, 7, 9, 6, 9], [7, 6, 7, 8, 7, 8, 'candle_wick']] });
+block(1026, 'sculk_catalyst', 'Sculk Catalyst', { tex: { top: 'sculk_catalyst_top', bottom: 'sculk_catalyst_bottom', side: 'sculk_catalyst_side' }, light: 6, hardness: 3, tool: 'hoe', sound: 'wool', xp: [5, 5] });
+block(1027, 'deepslate_bricks', 'Deepslate Bricks', { hardness: 3.5, tool: 'pickaxe', level: 0 });
+block(1028, 'cracked_deepslate_bricks', 'Cracked Deepslate Bricks', { hardness: 3.5, tool: 'pickaxe', level: 0 });
+block(1029, 'deepslate_tiles', 'Deepslate Tiles', { hardness: 3.5, tool: 'pickaxe', level: 0 });
+block(1030, 'chiseled_deepslate', 'Chiseled Deepslate', { hardness: 3.5, tool: 'pickaxe', level: 0 });
+block(1031, 'resonite_ore', 'Resonite Ore', { hardness: 6, tool: 'pickaxe', level: 3, drops: one('resonite'), xp: [3, 7], fortune: true, light: 3 });
+block(1032, 'resonite_block', 'Block of Resonite', { hardness: 8, tool: 'pickaxe', level: 3, sound: 'metal', light: 5, blastProof: true });
 
 export const JOB_BLOCKS = {};   // profession -> block id
 for (const b of BLOCKS) if (b && b.job) JOB_BLOCKS[b.job] = b.id;
@@ -556,6 +570,8 @@ item(461, 'targeting_system', 'Targeting System', { stack: 1 });
 item(462, 'helicopter', 'Helicopter', { stack: 1 });   // (1.12.7)
 // (1.12.10) found in the chests of Ancient Cities; held to the frame at a city's heart, it opens the way to the Sift
 item(463, 'echo_shard', 'Echo Shard', { stack: 64 });
+// (1.13.2) resonite, mined deep in the Sift (and dropped by its Monarch)
+item(466, 'resonite', 'Resonite');
 // (1.10.5) spawn eggs, in the creative inventory: one for every creature in the game, with its name and the
 // colours of the egg (shell, spots). Use one on a block and the creature hatches there; use one on a spawner and the spawner
 // makes that creature from then on. The numbers are kept forever, so new creatures go on the end.
@@ -575,9 +591,10 @@ export const SPAWN_EGGS = [
   ['horse', 'Horse', [192, 158, 124], [238, 229, 0]], ['donkey', 'Donkey', [83, 70, 62], [134, 118, 103]],
   ['panda', 'Panda', [231, 231, 231], [27, 27, 34]], ['polar_bear', 'Polar Bear', [242, 242, 242], [149, 149, 149]],
   ['warden', 'Warden', [16, 52, 62], [60, 200, 210]], ['blub', 'Blub', [60, 150, 230], [180, 240, 255]],
+  ['stalker', 'Stalker', [20, 46, 56], [240, 130, 120]], ['hurler', 'Hurler', [196, 120, 110], [60, 190, 200]], ['monarch', 'Monarch', [24, 40, 60], [120, 240, 230]],
 ];
 // (the numbers after 426 were taken by then, so later eggs have numbers of their own)
-const LATE_EGGS = { panda: 449, polar_bear: 450, warden: 464, blub: 465 };
+const LATE_EGGS = { panda: 449, polar_bear: 450, warden: 464, blub: 465, stalker: 476, hurler: 477, monarch: 478 };
 SPAWN_EGGS.forEach(([type, name, shell, spots], i) => item(LATE_EGGS[type] || 389 + i, type + '_spawn_egg', name + ' Spawn Egg', { egg: type, eggColors: [shell, spots] }));
 // What a monster spawner makes, by its meta: the first six are the ones generated in the world (dungeons,
 // fortresses, strongholds, mineshafts); the rest come from spawn eggs. Only ever added to, at the end.
@@ -653,6 +670,22 @@ ARMOR_PIECES.forEach((pc, pi) => {
     stack: 1, durability: NETHERITE.dur * pc.mul, icon: 'armor', fireproof: true,
     armor: { slot: pi, points: NETHERITE.points[pi], toughness: NETHERITE.tough, steady: 0.1 },
   }).material = 'netherite';
+});
+// (1.13.2) Resonite gear, made at a crafting table like diamond gear: as strong as netherite, and it hums with
+// the Sift. Resonite boots make no sound sculk can hear; a resonite helmet keeps the Darkness out.
+export const RESONITE = { key: 'resonite', name: 'Resonite', tier: 4, speed: 10, durability: 2400, points: [3, 8, 6, 3], tough: 3, dur: 40 };
+[...TOOL_TYPES, { key: 'hoe', name: 'Hoe' }].forEach((t, ti) => {
+  const dia = ITEMS[ID[`diamond_${t.key}`]];
+  item(467 + ti, `resonite_${t.key}`, `Resonite ${t.name}`, {
+    stack: 1, tool: t.key, tier: RESONITE.tier, speed: RESONITE.speed, durability: RESONITE.durability,
+    damage: dia.damage + (t.key === 'hoe' ? 0 : 1), attackSpeed: dia.attackSpeed, icon: 'tool',
+  }).material = 'resonite';
+});
+ARMOR_PIECES.forEach((pc, pi) => {
+  item(472 + pi, `resonite_${pc.key}`, `Resonite ${pc.name}`, {
+    stack: 1, durability: RESONITE.dur * pc.mul, icon: 'armor',
+    armor: { slot: pi, points: RESONITE.points[pi], toughness: RESONITE.tough },
+  }).material = 'resonite';
 });
 // the diamond thing each netherite thing is made from (by item number)
 export const NETHERITE_OF = new Map();
@@ -849,6 +882,20 @@ function ingredientGroups(keys) {
   return [...m].map(([k, n]) => ({ ids: [...ingredientSet(k)], n, label: TAG_LABELS[k] || null }));
 }
 
+// (1.13.2) resonite: its block, its gear, and the new stone of the Ancient Cities; candles and soul lanterns
+RECIPE_DEFS.push(
+  { shape: ['XXX', 'XXX', 'XXX'], key: { X: 'resonite' }, out: ['resonite_block', 1] },
+  { in: ['resonite_block'], out: ['resonite', 9] },
+  ...TOOL_TYPES.map((t) => ({ shape: t.shape, key: { X: 'resonite', S: 'stick' }, out: [`resonite_${t.key}`, 1] })),
+  { shape: ['XX', ' S', ' S'], key: { X: 'resonite', S: 'stick' }, out: ['resonite_hoe', 1] },
+  ...ARMOR_PIECES.map((pc) => ({ shape: pc.shape, key: { X: 'resonite' }, out: [`resonite_${pc.key}`, 1] })),
+  { shape: ['XX', 'XX'], key: { X: 'cobbled_deepslate' }, out: ['deepslate_bricks', 4] },
+  { shape: ['XX', 'XX'], key: { X: 'deepslate_bricks' }, out: ['deepslate_tiles', 4] },
+  { shape: ['S', 'W'], key: { S: 'string', W: 'honeycomb' }, out: ['candle', 1], skip: !ID.honeycomb },
+  { shape: ['S', 'W'], key: { S: 'string', W: 'slime_ball' }, out: ['candle', 1] },
+  { shape: ['III', 'ITI', 'III'], key: { I: 'iron_nugget', T: 'soul_sand' }, out: ['soul_lantern', 1], skip: !ID.iron_nugget },
+  { shape: ['III', 'ITI', 'III'], key: { I: 'iron_ingot', T: 'soul_sand' }, out: ['soul_lantern', 4], skip: !!ID.iron_nugget },
+);
 export const RECIPES = [];
 for (const r of RECIPE_DEFS) {
   if (r.skip) continue;
@@ -926,6 +973,7 @@ const SMELT_DEFS = {
   clay_ball: 'brick', porkchop: 'cooked_porkchop', beef: 'steak', chicken: 'cooked_chicken',
   mutton: 'cooked_mutton', oak_log: 'charcoal', birch_log: 'charcoal', spruce_log: 'charcoal',
   diamond_ore: 'diamond', coal_ore: 'coal', clay: 'terracotta', emerald_ore: 'emerald', lapis_ore: 'lapis_lazuli', redstone_ore: 'redstone',
+  resonite_ore: 'resonite', deepslate_bricks: 'cracked_deepslate_bricks',
   netherrack: 'nether_brick', nether_quartz_ore: 'nether_quartz', nether_gold_ore: 'gold_ingot', crimson_stem: 'charcoal', warped_stem: 'charcoal',
   jungle_log: 'charcoal', dark_oak_log: 'charcoal', acacia_log: 'charcoal', cherry_log: 'charcoal', red_sand: 'glass',
   copper_ore: 'copper_ingot', cobbled_deepslate: 'deepslate', cod: 'cooked_cod', salmon: 'cooked_salmon',
@@ -949,6 +997,6 @@ for (const [a, b] of Object.entries(SMELT_DEFS)) SMELTING.set(ID[a], ID[b]);
 export function creativeList() {
   const out = [];
   for (let i = 1; i < BLOCKS.length; i++) if (BLOCKS[i] && !BLOCKS[i].noItem) out.push(i);
-  for (let i = 256; i < ITEMS.length; i++) if (ITEMS[i] && !ITEMS[i].hidden) out.push(i);
+  for (let i = 256; i < ITEMS.length; i++) if (ITEMS[i] && !ITEMS[i].hidden && !ITEMS[i].isBlock) out.push(i);   // (blocks from 1024 are listed with the blocks)
   return out;
 }

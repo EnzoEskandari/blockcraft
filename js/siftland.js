@@ -69,6 +69,14 @@ export function generateSift(world, chunk) {
     if (!pool && biome !== SB.HUSK && h + 1 < CH && hash3(seed ^ 0x5f3, x, 1, z) < 0.32) blocks[at(lx, h + 1, lz)] = B.sift_sprouts;
     if (biome === SB.HUSK && h + 1 < CH && hash3(seed ^ 0x5f4, x, 1, z) < 0.01) blocks[at(lx, h + 1, lz)] = B.dead_bush;
   }
+  // (1.13.2) Resonite, deep down in the Sift's deepslate, in clusters (only in land first seen from then on)
+  if (world.genAt(chunk.cx, chunk.cz) >= 8) {
+    for (let y = 4; y < 44; y++) for (let lz = 0; lz < CS; lz++) for (let lx = 0; lx < CS; lx++) {
+      const x = x0 + lx, z = z0 + lz, i = at(lx, y, lz);
+      if (blocks[i] !== B.deepslate) continue;
+      if (hash3(seed ^ 0x2e50, x >> 2, y >> 2, z >> 2) < 0.0018 && hash3(seed ^ 0x2e51, x, y, z) < 0.35) blocks[i] = B.resonite_ore;
+    }
+  }
   // The tall pale trees (and the husks' bones), from origins up to a few blocks outside this chunk so they
   // come out whole whichever chunk is made first
   const put = (x, y, z, id) => {
